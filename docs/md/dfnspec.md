@@ -37,7 +37,7 @@ The specification separates MODFLOW 6 metadata into a logical specification and 
 
 | Part | Question | Location | Format |
 |---|---|---|---|
-| **Logical specification** | What is a simulation, and when is it valid? Entities, graph relationships, variants, roles, option classifications, and relational constraints. | `modflow_devtools/spec/logical/` | Declarative TOML and stratified Datalog (`constraints.dl`) |
+| **Logical specification** | What is a simulation, and when is it valid? Entities, graph relationships, variants, roles, option classifications, and relational constraints. | `modflow_devtools/spec/logical/` | Declarative TOML and SQLite views (`constraints.sql`) |
 | **Input-file format** | How are components serialized to MF6 ASCII and binary input files? | `modflow_devtools/spec/formats/mf6_files/` | Per-component TOML / JSON |
 | **Runtime memory format** | How does MF6 expose components in the Memory Manager and BMI? | `modflow_devtools/spec/formats/mf6_memory/` | Per-component TOML / JSON |
 | **NetCDF profile** | How are components serialized to CF/UGRID NetCDF files? | Reserved (`formats/mf6_netcdf/`) | Convention profile |
@@ -50,8 +50,8 @@ modflow_devtools/spec/
 │   ├── simulation.toml       # Top-level entity graph, model metadata, and variants
 │   ├── roles.toml            # Cross-component role interfaces and implementations
 │   ├── options.toml          # Canonical option catalog (logical/layout/directive/mixed)
-│   ├── constraints.dl        # Cross-component derived relations and invariants
-│   └── rules/                # Datalog parser, static type-checker, and SQLite compiler
+│   ├── constraints.sql       # Cross-component SQLite STRICT tables, views, and rule_meta
+│   └── constraints.py        # Static catalog seeder, view validator, and evaluator
 └── formats/
     ├── mf6_files/            # Lean per-file input IDL + schema.json
     └── mf6_memory/           # Decoupled runtime memory IDL + schema.json
@@ -61,7 +61,7 @@ Each downstream consumer reads only the parts it needs:
 
 - **MODFLOW 6 (`mf6ivar`, IDM)** reads `formats/mf6_files/`. Input parsing, Fortran IDM tables, and input-guide templates do not carry cross-component validation rules or runtime API catalogs.
 - **`modflowapi` and BMI/XMI clients** read `formats/mf6_memory/` together with `logical/`. For every runtime variable, a client can determine whether it is safe to write, when MF6 overwrites it, what logical quantity it represents, and whether an active layout option changes its interpretation.
-- **FloPy 4 and standalone validators** read both `logical/` and `formats/mf6_files/`: the input-file IDL for parsing, writing, and code generation; the logical model for object-model relations, xarray encoding separation, and layout conversions (`RCH` / `RCHA`, `WEL` / `WELG`); and the Datalog constraints for cross-component validation.
+- **FloPy 4 and standalone validators** read both `logical/` and `formats/mf6_files/`: the input-file IDL for parsing, writing, and code generation; the logical model for object-model relations, xarray encoding separation, and layout conversions (`RCH` / `RCHA`, `WEL` / `WELG`); and the SQLite constraint views for cross-component validation.
 
 ### Versioning
 
@@ -69,9 +69,9 @@ Each specification (`logical/`, `formats/mf6_files/`, `formats/mf6_memory/`) tra
 
 ## Logical specification
 
-`modflow_devtools/spec/logical/` describes the encoding-free domain model and invariants of a MODFLOW 6 simulation. Rather than duplicating per-component field definitions, the logical specification defines the simulation-level entity graph and variant pairs, cross-component roles, the canonical option catalog, and relational constraints in `constraints.dl`. Components project directly from `formats/mf6_files/`, filtered by option labels.
+`modflow_devtools/spec/logical/` describes the encoding-free domain model and invariants of a MODFLOW 6 simulation. Rather than duplicating per-component field definitions, the logical specification defines the simulation-level entity graph and variant pairs, cross-component roles, the canonical option catalog, and relational constraints in `constraints.sql`. Components project directly from `formats/mf6_files/`, filtered by option labels.
 
-Load the logical specification with `modflow_devtools.spec.load_logical()` and its constraints with `modflow_devtools.spec.load_rules()`.
+Load the logical specification with `modflow_devtools.spec.load_logical()` and initialize a constraint database with `modflow_devtools.spec.create_constraint_db(logical, file_specs)`.
 
 ### Simulation graph
 
@@ -160,70 +160,36 @@ Tools use `options.toml` to separate logical model data from layout/directive en
 
 ### Relational constraints
 
-`logical/constraints.dl` (with its compiler in `logical/rules/`) expresses cross-component relations and simulation-wide invariants in a small, non-Turing-complete Datalog subset. Every rule is statically type-checked against the logical schema and input-file specs and compiles mechanically to SQLite `STRICT` tables and views.
+`logical/constraints.sql` expresses cross-component relations and simulation-wide invariants directly as SQLite `STRICT` tables (with `COLLATE NOCASE` on text columns), derived views, violation views (`err_*` and `warn_*`), and a `rule_meta` metadata table. Cell-level array checks (such as cell elevations or active-domain masking) stay out of row-wise SQLite tables and belong in vectorized array validators.
 
-#### Rule language
+#### Base tables and derived views
 
-A `.dl` file consists of comments (`% ...`), optional rule metadata annotations, and Horn clauses of the form:
+`constraints.sql` defines two groups of base tables:
 
-```prolog
-head(x, y) :- body_lit_1, body_lit_2, ... .
-```
+- **Spec-derived static catalog tables** (seeded by `build_static_catalog(logical, file_specs)`): `model_type_spec`, `model_dis_type`, `exchange_type_spec`, `role_impl` (including `bound_dim`), `obs_form`, and `apt_component`.
+- **Simulation instance tables** (populated by a simulation loader): `tdis_period`, `model`, `exchange`, `solution`, `solution_model`, `package`, `spc`, `pkg_option`, `pkg_dim`, `pkg_aux`, `pkg_boundname`, `role_key` (explicit PK IDs for `source_kind = 'path'` roles only; `source_kind = 'bound'` roles are range-checked against `pkg_dim`), `mvr_pkg`, `mvr_period`, `ssm_source`, `ssm_fileinput`, `spc_entry`, `hpc_partition`, `cxs_ref`, `cxs_section`, `obs_entry`, `model_grid_dim`, and `sfr_conn`.
 
-The subset supports:
-
-- **Positive atoms**: `pred(t1, t2, ...)` where each term is a variable (`x`), wildcard (`_`), string literal (`"gwf-mvr"`), integer literal (`0`), or float literal (`0.0`).
-- **Stratified negation**: `!pred(t1, t2, ...)`. Cycles through negation are rejected statically.
-- **Comparisons**: `x = y`, `x != y`, `x < y`, `x <= y`, `x > y`, `x >= y`.
-- **Set membership**: `x in {"exg-gwfgwt", "exg-gwfgwe"}`.
-- **Linear recursion**: a predicate may depend on itself positively (such as `sfr_reaches` for reachability and cycle detection), compiled to SQL `WITH RECURSIVE` CTEs.
-- **Range restriction (safety)**: every head variable and every variable inside a negated atom, comparison, or `in` test must be bound by a positive atom in the same rule body.
-
-No arithmetic functions, aggregations, user-defined functions, or side effects are permitted, so evaluation always terminates.
-
-#### Rule metadata
-
-Error predicates (conventionally named `err_*`) carry annotations immediately preceding the first rule defining the predicate:
-
-```prolog
-@severity error
-@kind reference
-@message "Exchange {exg} references unknown model {m}"
-err_exchange_unknown_model(exg, m) :-
-    exchange_model(exg, m),
-    !model(m, _, _).
-```
-
-- `@severity`: `"error"` or `"warning"`.
-- `@kind`: constraint category tag (such as `reference`, `option_coherence`, `co_occurrence`, `consistency`, `uniqueness`, `domain`, `shape`, `conditional`, `layout`, or `structural`).
-- `@message`: format template whose `{var}` placeholders must match the head variables of the predicate.
-
-#### Base predicates and derived relations
-
-`build_rule_schema(logical, file_specs)` defines the fixed schema of base tables (EDB predicates) with typed columns (`text`, `int`, `real`):
-
-- **Spec-derived metadata tables** (seeded once from `logical/` and `formats/mf6_files/`): `role_impl`, `model_type_spec`, `model_dis_type`, `exchange_type_spec`, `apt_component`, `obs_form`.
-- **Simulation instance tables** (populated from a simulation): `model`, `exchange`, `solution`, `solution_model`, `package`, `pkg_option`, `pkg_dim`, `model_grid_dim`, `hpc_partition`, `cxs_ref`, `ssm_source`, `ssm_fileinput`, `spc_entry`, `mvr_pkg`, `mvr_period`, `obs_entry`, `sfr_conn`, `cell_geom`, `cell_prop`, `dis_cell`, `bound_cell`.
-
-From these base tables, `constraints.dl` derives graph relations once and reuses them across all checks:
+From these base tables, `constraints.sql` derives reusable graph views:
 
 - `flow_model(tm, fm)`: pairs a transport model `tm` with its flow model `fm` via `exg-gwfgwt` or `exg-gwfgwe`.
 - `exchange_model(exg, m)`: either endpoint model of an exchange.
 - `mvr_model(mvr_owner, m)`: models visible to a mover (the owning model, or both models of an owning exchange).
 - `plays_role(owner, p, role)` and `mover_enabled(m, p)`: dynamic role membership checked against `role_impl` and `pkg_option`.
-- `apt_paired(tm, fp)`: whether flow package `fp` has an advanced transport package paired with it in `tm`.
-- `sfr_reaches(m, p, a, b)`: transitive downstream reachability in SFR networks.
+- `apt_target_flow_pkg(tm, p, ptype, fp)` and `apt_paired(tm, fp)`: advanced transport package flow targets and pairings.
+- `sfr_reaches(m, p, a, b)`: transitive downstream reachability in SFR networks via a `WITH RECURSIVE` CTE.
 
-The rules check simulation graph integrity, SSM/SPC pairing and mutual exclusion, MVR package/mover/provider/receiver validity, all `utl-obs` target/type/ID/boundname checks, option coherence (such as NPF `PERCHED` with `NEWTON`), package co-occurrence (`MVR` with `MVT`/`MVE`, `LKT`/`SFT`/`MWT`/`UZT` with their flow counterparts, exchange grid agreement), and structural checks (cell top/bottom elevation and SFR reach acyclicity).
+Violation views check simulation graph integrity, SSM/SPC pairing and mutual exclusion, MVR package/mover/provider/receiver validity (using range checks against `pkg_dim` for bounded roles and `role_key` for path-based roles), all `utl-obs` target/type/ID/boundname checks, option coherence (such as NPF `PERCHED` with `NEWTON`, excluding `DEV_NO_NEWTON`), package co-occurrence (`MVR` with `MVT`/`MVE`, `LKT`/`SFT`/`MWT`/`UZT` with their flow counterparts, exchange grid agreement), and SFR reach reciprocity and acyclicity.
 
-#### Static checking and SQLite compilation
+#### Rule metadata and Python helpers
 
-- `load_rules()` parses `logical/constraints.dl` into a `RuleProgram`.
-- `analyze_rules(program, schema)` / `check_rules_strict(program, schema)` verify arity, column types, range restriction, stratified negation, recursion safety, and `@message` placeholders. This catches join typos and schema drift at spec-build time rather than silently returning empty views at runtime.
-- `compile_sqlite_ddl(schema, program)` generates `STRICT`, `COLLATE NOCASE` SQLite DDL for all base tables and derived views (with `WITH RECURSIVE` for recursive predicates).
-- `component_ddl(component, logical)` generates per-component SQLite `STRICT` table DDL directly from an input-file component definition.
-- `create_sqlite_db(schema, program)` creates an in-memory SQLite database pre-seeded with the spec metadata tables.
-- `evaluate_sqlite(conn, program, analysis)` queries all `err_*` views and returns typed `RuleViolation` records; `diagnose_views(conn, program, analysis)` reports row counts per view for coverage diagnostics.
+Each `err_*` / `warn_*` view has a matching row in `rule_meta(name, severity, kind, message)`, where `severity` is `'error'` or `'warning'`, `kind` is a constraint category tag, and `message` is a format template whose `{col}` placeholders reference the view's output columns:
+
+- `load_constraints_sql()` reads `logical/constraints.sql`.
+- `build_static_catalog(logical, file_specs)` derives static catalog rows from `logical/` and `formats/mf6_files/`.
+- `create_constraint_db(logical, file_specs)` initializes a SQLite database with `constraints.sql` and seeded static catalog tables.
+- `export_constraints_sql(logical, file_specs)` produces a single standalone `.sql` script (including static `INSERT` statements) for non-Python consumers.
+- `validate_constraints(sql, logical=..., file_specs=...)` / `check_constraints_strict(...)` execute `constraints.sql` in memory, verify static catalog seeding, run `SELECT * FROM <view> LIMIT 0` on every view, and check `rule_meta` coverage, severities, and `{col}` placeholders.
+- `evaluate_constraints(conn)` queries every registered violation view and returns typed `RuleViolation` records; `diagnose_constraints(conn)` reports firing counts and dynamic base-table coverage per view.
 
 ### Validation
 
@@ -458,7 +424,7 @@ A shape element may be prefixed with `<`, `<=`, `>`, or `>=` (e.g., `"<=maxbound
   - local path `"block.field"` (or `{path = "block.field", scope = "<column>"}`) targeting a local `pk` column or local string array (such as `"options.auxiliary"`);
   - local bound `"<=dim"` on an `integer` column with `index = true`, targeting 1-based row positions `1..dim` (such as `iexg` in exchange observations referencing `<=nexg`).
 
-All cross-component foreign keys, role-based keys (`mover_provider`, `mover_receiver`, `bound`), and simulation-graph rules live in `logical/roles.toml` and `logical/constraints.dl`.
+All cross-component foreign keys, role-based keys (`mover_provider`, `mover_receiver`, `bound`), and simulation-graph rules live in `logical/roles.toml` and `logical/constraints.sql`.
 
 ### JSON Schema and block rendering
 
@@ -540,9 +506,9 @@ Earlier DFN prototypes modeled split-file attributes (such as `Exchange.(model1,
 
 `formats/mf6_files/` replaces `params`, `File.args`, and cross-component `ForeignKey` rules with a single serialization annotation: `File.hosts`, which states which logical attributes of a child entity are stored on its parent's binding row. Across all MODFLOW 6 components, the only cross-file facts needed at parse time are scoped dimensions (`nlay`, `nrow`, `ncol`, `ncpl`, `nodes`, `nper`), `ncelldim` for `cellid`s (`"model1"` / `"model2"` on the six two-model components), and the owning component's `[observations]` forms for `utl-obs`.
 
-### Why stratified Datalog for relational constraints
+### Why SQLite views for relational constraints
 
-Cross-component validation in MODFLOW 6 is relational: joining models, exchanges, solutions, packages, options, roles, and observations, plus one graph-reachability check (SFR reach acyclicity). Writing those checks directly in SQL repeats schema boilerplate and fails silently on column or join typos; writing them as ad hoc Python graph walkers scatters the specification across client code. A stratified Datalog subset with linear recursion is concise, guaranteed to terminate, statically type-checked against the logical and input-file schemas, and compiles directly to standard SQLite views without requiring an external Datalog runtime.
+Cross-component validation in MODFLOW 6 is relational: joining models, exchanges, solutions, packages, options, roles, and observations, plus one graph-reachability check (SFR reach acyclicity via `WITH RECURSIVE`). Writing those checks directly as SQLite `STRICT` tables and views (`logical/constraints.sql`) keeps the specification executable in any language with SQLite bindings, avoids maintaining a custom rule compiler, supports standard SQL features such as `COALESCE` and aggregation when needed, and validates cleanly in CI by executing every view and checking `rule_meta` placeholders against SQLite's own schema metadata.
 
 ### Partial lenses for multi-variant packages
 

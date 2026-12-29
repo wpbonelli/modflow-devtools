@@ -1,4 +1,4 @@
-"""Tests for logical Datalog constraints (``logical/rules/``), validator, and SQLite compiler."""
+"""Tests for SQLite relational constraints (``logical/constraints.sql``)."""
 
 from __future__ import annotations
 
@@ -9,23 +9,17 @@ import pytest
 
 from modflow_devtools.dfns.schema import Dfns
 from modflow_devtools.spec.formats.mf6_files import Mf6FileSpecs, convert_dfns
-from modflow_devtools.spec.logical import LogicalSpec, load_logical
-from modflow_devtools.spec.logical.rules import (
-    RuleAnalysis,
-    RuleParseError,
-    RuleProgram,
-    RuleSchema,
-    analyze_rules,
-    build_rule_schema,
-    check_rules_strict,
-    compile_sqlite_ddl,
-    component_ddl,
-    create_sqlite_db,
-    diagnose_views,
-    evaluate_sqlite,
-    load_rules,
-    parse_rules,
-    validate_rules,
+from modflow_devtools.spec.logical import (
+    LogicalSpec,
+    build_static_catalog,
+    check_constraints_strict,
+    create_constraint_db,
+    diagnose_constraints,
+    evaluate_constraints,
+    export_constraints_sql,
+    load_constraints_sql,
+    load_logical,
+    validate_constraints,
 )
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -40,21 +34,6 @@ def logical_spec() -> LogicalSpec:
 @pytest.fixture(scope="module")
 def file_specs() -> Mf6FileSpecs:
     return convert_dfns(Dfns.load(_V2_SNAPSHOTS))
-
-
-@pytest.fixture(scope="module")
-def rule_schema(logical_spec: LogicalSpec, file_specs: Mf6FileSpecs) -> RuleSchema:
-    return build_rule_schema(logical_spec, file_specs)
-
-
-@pytest.fixture(scope="module")
-def rule_program() -> RuleProgram:
-    return load_rules()
-
-
-@pytest.fixture(scope="module")
-def rule_analysis(rule_program: RuleProgram, rule_schema: RuleSchema) -> RuleAnalysis:
-    return check_rules_strict(rule_program, rule_schema)
 
 
 def _seed_valid_simulation(conn: sqlite3.Connection) -> None:
@@ -198,64 +177,74 @@ def _seed_valid_simulation(conn: sqlite3.Connection) -> None:
     )
 
 
-def test_packaged_rules_validate_cleanly_against_corpus(
-    rule_program: RuleProgram,
-    rule_schema: RuleSchema,
-    rule_analysis: RuleAnalysis,
+def test_packaged_constraints_validate_cleanly_against_corpus(
+    logical_spec: LogicalSpec,
+    file_specs: Mf6FileSpecs,
 ) -> None:
-    assert rule_analysis.issues == []
-    assert rule_analysis.recursive_predicates == frozenset({"sfr_reaches"})
+    issues = validate_constraints(logical=logical_spec, file_specs=file_specs)
+    assert issues == []
+    check_constraints_strict(logical=logical_spec, file_specs=file_specs)
 
-    # Static catalog tables populated directly from the logical and file-format specs
-    assert len(rule_schema.static_rows["model_type_spec"]) == 6
-    assert len(rule_schema.static_rows["exchange_type_spec"]) == 8
-    assert len(rule_schema.static_rows["apt_component"]) == 8
-    assert len(rule_schema.static_rows["obs_form"]) > 300
-    assert len(rule_schema.static_rows["role_impl"]) == 53
+    catalog = build_static_catalog(logical_spec, file_specs)
+    assert len(catalog["model_type_spec"]) == 6
+    assert len(catalog["exchange_type_spec"]) == 8
+    assert len(catalog["apt_component"]) == 8
+    assert len(catalog["obs_form"]) > 300
+    assert len(catalog["role_impl"]) == 53
 
-    # All packaged violation predicates have metadata and compile to SQLite views
-    violations = rule_program.violation_predicates()
-    assert len(violations) >= 35
-    for pred in violations:
-        meta = rule_program.meta_for(pred)
-        assert meta is not None and meta.message
-        assert pred in rule_analysis.idb_schemas
+
+def test_export_constraints_sql_executes_standalone(
+    logical_spec: LogicalSpec,
+    file_specs: Mf6FileSpecs,
+) -> None:
+    script = export_constraints_sql(logical_spec, file_specs)
+    assert "WITH RECURSIVE" in script
+    assert "COLLATE NOCASE" in script
+    conn = sqlite3.connect(":memory:")
+    conn.executescript(script)
+    _seed_valid_simulation(conn)
+    assert evaluate_constraints(conn) == []
 
 
 def test_valid_simulation_passes_with_zero_violations_and_case_insensitivity(
-    rule_schema: RuleSchema,
-    rule_program: RuleProgram,
-    rule_analysis: RuleAnalysis,
+    logical_spec: LogicalSpec,
+    file_specs: Mf6FileSpecs,
 ) -> None:
-    conn = create_sqlite_db(rule_schema, rule_program, rule_analysis)
+    conn = create_constraint_db(logical_spec, file_specs)
     _seed_valid_simulation(conn)
 
-    assert evaluate_sqlite(conn, rule_program, rule_analysis) == []
+    assert evaluate_constraints(conn) == []
 
-    # Mixed-case identifiers must match via COLLATE NOCASE across joins and UNION views
+    # Mixed-case identifiers must match via COLLATE NOCASE across joins, UNION, and CTE views
     conn.execute(
         "INSERT INTO obs_entry VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
         ("GWF1", "WEL1", "GWF-WEL", "WEL", "boundname", "WELL_A", "none", ""),
     )
     conn.execute("INSERT INTO hpc_partition VALUES (?, ?)", ("hpc1", "GWF1"))
-    assert evaluate_sqlite(conn, rule_program, rule_analysis) == []
+    conn.execute(
+        "INSERT INTO sfr_conn VALUES (?, ?, ?, ?, ?)",
+        ("GWF1", "SFR1", 3, 4, "DOWNSTREAM"),
+    )
+    conn.execute(
+        "INSERT INTO sfr_conn VALUES (?, ?, ?, ?, ?)",
+        ("gwf1", "sfr1", 4, 3, "upstream"),
+    )
+    assert evaluate_constraints(conn) == []
 
-    diagnostics = diagnose_views(conn, rule_schema, rule_program, rule_analysis)
-    assert len(diagnostics) == len(rule_program.violation_predicates())
+    diagnostics = diagnose_constraints(conn)
+    assert len(diagnostics) == 46
     assert all(d.violation_count == 0 for d in diagnostics)
-    # Non-trivial views are exercised on populated tables
-    by_pred = {d.predicate: d for d in diagnostics}
-    assert by_pred["err_mvr_not_mover"].exercised
-    assert by_pred["err_obs_boundname_without_option"].exercised
-    assert by_pred["warn_sfr_cycle"].exercised
+    by_rule = {d.rule: d for d in diagnostics}
+    assert by_rule["err_mvr_not_mover"].exercised
+    assert by_rule["err_obs_boundname_without_option"].exercised
+    assert by_rule["warn_sfr_cycle"].exercised
 
 
 def test_exchange_solution_hpc_and_cxs_violations(
-    rule_schema: RuleSchema,
-    rule_program: RuleProgram,
-    rule_analysis: RuleAnalysis,
+    logical_spec: LogicalSpec,
+    file_specs: Mf6FileSpecs,
 ) -> None:
-    conn = create_sqlite_db(rule_schema, rule_program, rule_analysis)
+    conn = create_constraint_db(logical_spec, file_specs)
     conn.executemany(
         "INSERT INTO model VALUES (?, ?, ?)",
         [
@@ -298,7 +287,7 @@ def test_exchange_solution_hpc_and_cxs_violations(
     conn.execute("INSERT INTO hpc_partition VALUES (?, ?)", ("hpc1", "missing_m"))
     conn.execute("INSERT INTO cxs_ref VALUES (?, ?, ?)", ("gwf1", "dfw1", 99))
 
-    fired = {v.predicate for v in evaluate_sqlite(conn, rule_program, rule_analysis)}
+    fired = {v.rule for v in evaluate_constraints(conn)}
     assert {
         "err_exchange_unknown_model",
         "err_exchange_model_type",
@@ -313,11 +302,10 @@ def test_exchange_solution_hpc_and_cxs_violations(
 
 
 def test_mvr_and_modelnames_violations(
-    rule_schema: RuleSchema,
-    rule_program: RuleProgram,
-    rule_analysis: RuleAnalysis,
+    logical_spec: LogicalSpec,
+    file_specs: Mf6FileSpecs,
 ) -> None:
-    conn = create_sqlite_db(rule_schema, rule_program, rule_analysis)
+    conn = create_constraint_db(logical_spec, file_specs)
     conn.executemany(
         "INSERT INTO model VALUES (?, ?, ?)",
         [
@@ -351,12 +339,7 @@ def test_mvr_and_modelnames_violations(
         ],
     )
     conn.execute("INSERT INTO pkg_dim VALUES (?, ?, ?, ?)", ("gwf1", "wel1", "maxbound", 2))
-    conn.executemany(
-        "INSERT INTO role_key VALUES (?, ?, ?, ?)",
-        [
-            ("gwf2", "lak1", "mover_receiver", 1),
-        ],
-    )
+    conn.execute("INSERT INTO role_key VALUES (?, ?, ?, ?)", ("gwf2", "lak1", "mover_receiver", 1))
     conn.executemany(
         "INSERT INTO mvr_pkg VALUES (?, ?, ?, ?)",
         [
@@ -377,8 +360,8 @@ def test_mvr_and_modelnames_violations(
         ],
     )
 
-    violations = evaluate_sqlite(conn, rule_program, rule_analysis)
-    fired = {v.predicate for v in violations}
+    violations = evaluate_constraints(conn)
+    fired = {v.rule for v in violations}
     assert {
         "err_mvr_invalid_model",
         "err_mvr_unknown_package",
@@ -394,19 +377,16 @@ def test_mvr_and_modelnames_violations(
     }.issubset(fired)
 
     bad_providers = {
-        (v.values["p"], v.values["id1"])
-        for v in violations
-        if v.predicate == "err_mvr_bad_provider_id"
+        (v.values["p"], v.values["id1"]) for v in violations if v.rule == "err_mvr_bad_provider_id"
     }
     assert bad_providers == {("wel1", 0), ("wel1", 99), ("lak1", 1)}
 
 
 def test_ssm_spc_spca_and_no_advanced_transport(
-    rule_schema: RuleSchema,
-    rule_program: RuleProgram,
-    rule_analysis: RuleAnalysis,
+    logical_spec: LogicalSpec,
+    file_specs: Mf6FileSpecs,
 ) -> None:
-    conn = create_sqlite_db(rule_schema, rule_program, rule_analysis)
+    conn = create_constraint_db(logical_spec, file_specs)
     conn.executemany(
         "INSERT INTO model VALUES (?, ?, ?)",
         [("gwf1", "gwf-nam", "gwf-dis"), ("gwt1", "gwt-nam", "gwt-dis")],
@@ -468,8 +448,8 @@ def test_ssm_spc_spca_and_no_advanced_transport(
         ],
     )
 
-    violations = evaluate_sqlite(conn, rule_program, rule_analysis)
-    fired = {v.predicate for v in violations}
+    violations = evaluate_constraints(conn)
+    fired = {v.rule for v in violations}
     assert {
         "err_ssm_unknown_flow_package",
         "err_ssm_unknown_aux",
@@ -480,21 +460,17 @@ def test_ssm_spc_spca_and_no_advanced_transport(
         "err_spc_maxbound_too_small",
     }.issubset(fired)
 
-    # Confirm no_advanced_transport suppressed spc_lak_ignored while both bound and path checks fire
     bad_bound_spcs = {
-        (v.values["spc_id"], v.values["bndno"])
-        for v in violations
-        if v.predicate == "err_spc_bad_bound"
+        (v.values["spc_id"], v.values["bndno"]) for v in violations if v.rule == "err_spc_bad_bound"
     }
     assert bad_bound_spcs == {("spc_wel", 0), ("spc_wel", 99), ("spc_sfr", 2)}
 
 
 def test_obs_dispatch_and_boundnames_violations(
-    rule_schema: RuleSchema,
-    rule_program: RuleProgram,
-    rule_analysis: RuleAnalysis,
+    logical_spec: LogicalSpec,
+    file_specs: Mf6FileSpecs,
 ) -> None:
-    conn = create_sqlite_db(rule_schema, rule_program, rule_analysis)
+    conn = create_constraint_db(logical_spec, file_specs)
     conn.execute("INSERT INTO model VALUES (?, ?, ?)", ("gwf1", "gwf-nam", "gwf-dis"))
     conn.executemany(
         "INSERT INTO package VALUES (?, ?, ?)",
@@ -524,8 +500,8 @@ def test_obs_dispatch_and_boundnames_violations(
         ],
     )
 
-    violations = evaluate_sqlite(conn, rule_program, rule_analysis)
-    fired = {v.predicate for v in violations}
+    violations = evaluate_constraints(conn)
+    fired = {v.rule for v in violations}
     assert {
         "err_obs_unobservable_target",
         "err_obs_unknown_type",
@@ -537,18 +513,17 @@ def test_obs_dispatch_and_boundnames_violations(
     invalid_forms = {
         (v.values["target"], v.values["obstype"])
         for v in violations
-        if v.predicate == "err_obs_invalid_form"
+        if v.rule == "err_obs_invalid_form"
     }
     assert ("chdg1", "chd") in invalid_forms
     assert ("lak1", "lak") in invalid_forms
 
 
 def test_coherence_cooccurrence_structural_and_recursive_sfr_cycle(
-    rule_schema: RuleSchema,
-    rule_program: RuleProgram,
-    rule_analysis: RuleAnalysis,
+    logical_spec: LogicalSpec,
+    file_specs: Mf6FileSpecs,
 ) -> None:
-    conn = create_sqlite_db(rule_schema, rule_program, rule_analysis)
+    conn = create_constraint_db(logical_spec, file_specs)
     conn.executemany(
         "INSERT INTO model VALUES (?, ?, ?)",
         [
@@ -606,8 +581,8 @@ def test_coherence_cooccurrence_structural_and_recursive_sfr_cycle(
         ],
     )
 
-    violations = evaluate_sqlite(conn, rule_program, rule_analysis)
-    fired = {v.predicate for v in violations}
+    violations = evaluate_constraints(conn)
+    fired = {v.rule for v in violations}
     assert {
         "err_npf_newton_perched",
         "err_npf_alt_avg_xt3d",
@@ -625,137 +600,41 @@ def test_coherence_cooccurrence_structural_and_recursive_sfr_cycle(
         "warn_sfr_cycle",
     }.issubset(fired)
 
-    perched_models = {v.values["m"] for v in violations if v.predicate == "err_npf_newton_perched"}
+    perched_models = {v.values["m"] for v in violations if v.rule == "err_npf_newton_perched"}
     assert perched_models == {"gwf1"}
 
-    cycle_warns = [v for v in violations if v.predicate == "warn_sfr_cycle"]
+    cycle_warns = [v for v in violations if v.rule == "warn_sfr_cycle"]
     assert all(v.severity == "warning" for v in cycle_warns)
     assert {v.values["r"] for v in cycle_warns} == {1, 2, 3}
 
 
-def test_parser_rejects_disallowed_constructs() -> None:
-    # Arbitrary arithmetic expression forbidden in the Datalog subset
-    with pytest.raises(RuleParseError):
-        parse_rules("p(x) :- pkg_dim(m, p, d, x), x + 1 > 0.")
+def test_validate_constraints_catches_broken_views_and_metadata() -> None:
+    base = load_constraints_sql()
 
-    # Empty set literal forbidden
-    with pytest.raises(RuleParseError):
-        parse_rules("p(m) :- model(m, t, _), t in {}.")
+    # Broken SQL view (typo in table/column name) caught by SELECT * ... LIMIT 0
+    bad_view = base + "\nCREATE VIEW err_broken AS SELECT nope FROM missing_table;\n"
+    checks = {i.check for i in validate_constraints(bad_view)}
+    assert "sql_view" in checks
+    assert "rule_meta_missing" in checks
 
-    # Unknown directive rejected
-    with pytest.raises(RuleParseError, match="unknown rule directive"):
-        parse_rules("@bogus foo\np(m) :- model(m, _, _).")
-
-    # Invalid severity rejected
-    with pytest.raises(RuleParseError, match="@severity"):
-        parse_rules("@severity fatal\np(m) :- model(m, _, _).")
-
-    # Unterminated string rejected
-    with pytest.raises(RuleParseError, match="unterminated string"):
-        parse_rules('@message "oops\nerr_x(m) :- model(m, _, _).')
-
-
-def test_validator_catches_typos_type_errors_unsafety_and_unstratifiable_negation(
-    rule_schema: RuleSchema,
-) -> None:
-    def issue_messages(src: str) -> list[str]:
-        return [i.message for i in validate_rules(parse_rules(src), rule_schema)]
-
-    # Unknown predicate (silent join typo caught statically!)
-    msgs = issue_messages("p(m) :- mmodel(m, _, _).")
-    assert any("unknown predicate 'mmodel'" in m for m in msgs)
-
-    # Wrong arity
-    msgs = issue_messages("p(m) :- model(m, _).")
-    assert any("expects 3 argument(s), got 2" in m for m in msgs)
-
-    # Redefining an EDB predicate
-    msgs = issue_messages("model(m, t, g) :- model(m, t, g).")
-    assert any("cannot redefine base EDB predicate" in m for m in msgs)
-
-    # Type mismatch across join (text vs integer)
-    msgs = issue_messages("p(x) :- model(x, _, _), pkg_dim(_, _, _, x).")
-    assert any("type mismatch on variable 'x'" in m for m in msgs)
-
-    # Ordering comparison on text
-    msgs = issue_messages("p(m1, m2) :- model(m1, _, _), model(m2, _, _), m1 < m2.")
-    assert any("requires numeric operand" in m for m in msgs)
-
-    # Unsafe head variable
-    msgs = issue_messages("p(m, unbound) :- model(m, _, _).")
-    assert any("head variable 'unbound' is not bound" in m for m in msgs)
-
-    # Unsafe negated variable
-    msgs = issue_messages("p(m) :- model(m, _, _), !package(m, bad_var, _).")
-    assert any("variable 'bad_var'" in m and "not bound" in m for m in msgs)
-
-    # Wildcard in rule head
-    msgs = issue_messages("p(_) :- model(_, _, _).")
-    assert any("wildcard '_' is not allowed in a rule head" in m for m in msgs)
-
-    # Unstratifiable negation cycle
-    msgs = issue_messages("a(m) :- model(m, _, _), !b(m).\nb(m) :- model(m, _, _), !a(m).")
-    assert any("unstratifiable negation cycle" in m for m in msgs)
-
-    # Mutual recursion rejected
-    msgs = issue_messages("a(m) :- model(m, _, _).\na(m) :- b(m).\nb(m) :- a(m).")
-    assert any("mutual recursion" in m for m in msgs)
-
-    # Non-linear recursion rejected
-    msgs = issue_messages(
-        'r(m, p, a, b) :- sfr_conn(m, p, a, b, "downstream").\n'
-        "r(m, p, a, c) :- r(m, p, a, b), r(m, p, b, c)."
+    # Bad placeholder in rule_meta message
+    bad_placeholder = (
+        base
+        + "\nCREATE VIEW err_ph AS SELECT name AS m FROM model;\n"
+        + "INSERT INTO rule_meta VALUES ('err_ph', 'error', 'reference', 'Bad {typo}');\n"
     )
-    assert any("non-linear recursion" in m for m in msgs)
+    issues = validate_constraints(bad_placeholder)
+    assert any(i.check == "rule_meta_placeholder" and "{typo}" in i.message for i in issues)
 
-    # Violation missing @message or bad placeholder
-    msgs = issue_messages("err_no_msg(m) :- model(m, _, _).")
-    assert any("must declare a non-empty @message" in m for m in msgs)
-
-    msgs = issue_messages(
-        '@severity error\n@message "Bad {typo}"\nerr_bad_ph(m) :- model(m, _, _).'
+    # Orphan rule_meta entry and mismatched severity
+    bad_meta = (
+        base
+        + "\nCREATE VIEW warn_sev AS SELECT name AS m FROM model;\n"
+        + "INSERT INTO rule_meta VALUES ('warn_sev', 'error', 'structural', 'Model {m}');\n"
+        + "INSERT INTO rule_meta VALUES ('err_orphan', 'error', 'reference', 'Missing view');\n"
     )
-    assert any("placeholder '{typo}'" in m for m in msgs)
+    checks = {i.check for i in validate_constraints(bad_meta)}
+    assert {"rule_meta_severity", "rule_meta_orphan"} <= checks
 
-
-def test_component_ddl_generation_executes_in_sqlite(
-    file_specs: Mf6FileSpecs,
-    logical_spec: LogicalSpec,
-) -> None:
-    conn = sqlite3.connect(":memory:")
-    for cname in ("gwf-wel", "gwf-maw", "gwf-sfr", "gwf-chd"):
-        ddl = component_ddl(file_specs.components[cname], logical=logical_spec)
-        assert "STRICT;" in ddl
-        conn.executescript(ddl)
-
-    # Directive options (print_input, save_flows) are omitted when logical is supplied
-    wel_opt_cols = {row[1] for row in conn.execute("PRAGMA table_info(gwf_wel_options)").fetchall()}
-    assert "boundnames" in wel_opt_cols
-    assert "print_input" not in wel_opt_cols
-    assert "save_flows" not in wel_opt_cols
-
-    # Primary key on gwf-maw packagedata (owner, package, ifno) enforces uniqueness
-    conn.execute(
-        'INSERT INTO "gwf_maw_packagedata" ("owner", "package", "ifno", "radius", "bottom", '
-        '"strt", "condeqn", "ngwfnodes") VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-        ("gwf1", "maw1", 1, 0.1, 0.0, 10.0, "THIEM", 1),
-    )
-    with pytest.raises(sqlite3.IntegrityError):
-        conn.execute(
-            'INSERT INTO "gwf_maw_packagedata" ("owner", "package", "ifno", "radius", "bottom", '
-            '"strt", "condeqn", "ngwfnodes") VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-            ("gwf1", "maw1", 1, 0.1, 0.0, 10.0, "THIEM", 1),
-        )
-
-
-def test_compile_sqlite_ddl_reuses_analysis_cleanly(
-    rule_schema: RuleSchema,
-    rule_program: RuleProgram,
-) -> None:
-    analysis = analyze_rules(rule_program, rule_schema)
-    assert analysis.issues == []
-    ddl = compile_sqlite_ddl(rule_schema, rule_program, analysis=analysis)
-    assert "WITH RECURSIVE _rec" in ddl
-    assert "COLLATE NOCASE" in ddl
-    conn = sqlite3.connect(":memory:")
-    conn.executescript(ddl)
+    with pytest.raises(ValueError, match="Constraint validation failed"):
+        check_constraints_strict(bad_meta)
