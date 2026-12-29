@@ -1,5 +1,11 @@
 """Layered MODFLOW 6 specification (logical schema, relational rules, and encoding IDLs)."""
 
+from modflow_devtools.spec.formats import (
+    CURRENT_FILE_SPEC_VERSION,
+    Mf6FileSpecs,
+    PeriodPersistence,
+)
+from modflow_devtools.spec.formats.mf6_files import convert_component, convert_dfns
 from modflow_devtools.spec.logical import (
     ConceptSpec,
     DerivationStage,
@@ -29,6 +35,7 @@ from modflow_devtools.spec.logical import (
 )
 
 __all__ = [
+    "CURRENT_FILE_SPEC_VERSION",
     "ConceptSpec",
     "DerivationStage",
     "DerivedAttr",
@@ -38,12 +45,14 @@ __all__ = [
     "LensKind",
     "LogicalComponent",
     "LogicalSpec",
+    "Mf6FileSpecs",
     "ModelTypeSpec",
     "OptionAttribute",
     "OptionCatalog",
     "OptionLabel",
     "OptionOverride",
     "OptionSpec",
+    "PeriodPersistence",
     "RoleCatalog",
     "RoleImpl",
     "RoleKeyKind",
@@ -52,6 +61,8 @@ __all__ = [
     "ValidationIssue",
     "VariantLens",
     "check_logical_strict",
+    "convert_component",
+    "convert_dfns",
     "load_logical",
     "validate_logical",
 ]

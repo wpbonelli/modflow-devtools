@@ -122,6 +122,7 @@ include = [
     "modflow_devtools/registry/*",
     "modflow_devtools/spec/**/*.toml",
     "modflow_devtools/spec/**/*.dl",
+    "modflow_devtools/spec/**/*.json",
 ]
 
 [tool.hatch.version]

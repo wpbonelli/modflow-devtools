@@ -50,6 +50,7 @@ description = "Feature-indexed lookup table (lake geometry or stream cross-secti
 
 [entities.utility]
 owner = ["simulation", "tdis", "model", "exchange", "package"]
+attrs = { name = "string" }
 description = "Auxiliary input file attached to a simulation, model, exchange, or package."
 
 # Logical metadata for each MODFLOW 6 model type (moved out of *-nam file IDLs).

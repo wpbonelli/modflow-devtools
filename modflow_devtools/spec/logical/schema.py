@@ -11,7 +11,13 @@ import tomli
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, model_validator
 
 if TYPE_CHECKING:
-    from modflow_devtools.dfns.schema import Component, Dfns
+    from modflow_devtools.dfns.schema import Component as LegacyComponent
+    from modflow_devtools.dfns.schema import Dfns
+    from modflow_devtools.spec.formats.mf6_files.schema import Component as FileComponent
+    from modflow_devtools.spec.formats.mf6_files.schema import Mf6FileSpecs
+
+    AnyComponent = LegacyComponent | FileComponent
+    AnyFileSpecs = Dfns | Mf6FileSpecs
 
 CURRENT_LOGICAL_VERSION = "2.0.0.dev0"
 
@@ -315,7 +321,7 @@ class LogicalComponent(BaseModel):
     data_blocks: list[str] = Field(default_factory=list)
 
 
-def infer_entity(component: Component) -> str:
+def infer_entity(component: AnyComponent) -> str:
     """Infer the Layer 1 entity name for a file-IDL component when not overridden."""
     if component.type == "simulation":
         return "simulation"
@@ -402,7 +408,7 @@ class LogicalSpec(BaseModel):
                 return concept
         return None
 
-    def resolve_component(self, component: Component) -> LogicalComponent:
+    def resolve_component(self, component: AnyComponent) -> LogicalComponent:
         """Resolve one file-IDL component into its Layer 1 logical description."""
         concept = self.concept_for(component.name)
         entity = concept.entity if concept is not None else infer_entity(component)
@@ -448,7 +454,7 @@ class LogicalSpec(BaseModel):
             data_blocks=data_blocks,
         )
 
-    def resolve(self, dfns: Dfns) -> dict[str, LogicalComponent]:
+    def resolve(self, dfns: AnyFileSpecs) -> dict[str, LogicalComponent]:
         """Resolve every component in ``dfns`` to its Layer 1 logical description."""
         return {
             name: self.resolve_component(comp) for name, comp in sorted(dfns.components.items())

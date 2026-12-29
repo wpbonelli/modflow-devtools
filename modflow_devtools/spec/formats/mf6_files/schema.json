@@ -1,0 +1,2245 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/MODFLOW-ORG/modflow-devtools/main/modflow_devtools/spec/formats/mf6_files/schema.json",
+  "title": "MODFLOW 6 input-file encoding IDL (Layer 3a)",
+  "description": "Lean per-file encoding schema for MODFLOW 6 component input files (Layer 3a of the layered specification).",
+  "$defs": {
+    "Array": {
+      "additionalProperties": false,
+      "description": "Array field in a MODFLOW 6 input file.",
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "longname": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Longname"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "optional": {
+          "default": false,
+          "title": "Optional",
+          "type": "boolean"
+        },
+        "when": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "When"
+        },
+        "default": {
+          "anyOf": [
+            {},
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Default"
+        },
+        "developmode": {
+          "default": false,
+          "title": "Developmode",
+          "type": "boolean"
+        },
+        "netcdf": {
+          "default": false,
+          "title": "Netcdf",
+          "type": "boolean"
+        },
+        "tagged": {
+          "default": true,
+          "title": "Tagged",
+          "type": "boolean"
+        },
+        "removed": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Removed"
+        },
+        "deprecated": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Deprecated"
+        },
+        "type": {
+          "const": "array",
+          "default": "array",
+          "title": "Type",
+          "type": "string"
+        },
+        "dtype": {
+          "enum": [
+            "keyword",
+            "integer",
+            "double",
+            "string",
+            "cellid"
+          ],
+          "title": "Dtype",
+          "type": "string"
+        },
+        "shape": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Shape",
+          "type": "array"
+        },
+        "time_series": {
+          "default": false,
+          "title": "Time Series",
+          "type": "boolean"
+        },
+        "layered": {
+          "default": false,
+          "title": "Layered",
+          "type": "boolean"
+        },
+        "index": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "const": "signed",
+              "type": "string"
+            }
+          ],
+          "default": false,
+          "title": "Index"
+        },
+        "fk": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/ForeignKey"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "model": {
+          "anyOf": [
+            {
+              "enum": [
+                "model1",
+                "model2"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Model"
+        },
+        "allow_zero": {
+          "default": false,
+          "title": "Allow Zero",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "name",
+        "dtype"
+      ],
+      "title": "Array",
+      "type": "object"
+    },
+    "Block": {
+      "additionalProperties": false,
+      "description": "Named block inside a MODFLOW 6 input file.",
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "fields": {
+          "additionalProperties": {
+            "discriminator": {
+              "mapping": {
+                "array": "#/$defs/Array",
+                "cellid": "#/$defs/CellID",
+                "double": "#/$defs/Double",
+                "file": "#/$defs/File",
+                "integer": "#/$defs/Integer",
+                "keyword": "#/$defs/Keyword",
+                "list": "#/$defs/List",
+                "record": "#/$defs/Record",
+                "string": "#/$defs/String",
+                "union": "#/$defs/Union"
+              },
+              "propertyName": "type"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/$defs/Keyword"
+              },
+              {
+                "$ref": "#/$defs/String"
+              },
+              {
+                "$ref": "#/$defs/Integer"
+              },
+              {
+                "$ref": "#/$defs/Double"
+              },
+              {
+                "$ref": "#/$defs/CellID"
+              },
+              {
+                "$ref": "#/$defs/File"
+              },
+              {
+                "$ref": "#/$defs/Array"
+              },
+              {
+                "$ref": "#/$defs/Record"
+              },
+              {
+                "$ref": "#/$defs/Union"
+              },
+              {
+                "$ref": "#/$defs/List"
+              }
+            ]
+          },
+          "title": "Fields",
+          "type": "object"
+        },
+        "header": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BlockHeader"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "write_if_empty": {
+          "default": false,
+          "title": "Write If Empty",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "name",
+        "fields"
+      ],
+      "title": "Block",
+      "type": "object"
+    },
+    "BlockHeader": {
+      "additionalProperties": false,
+      "description": "Header field and persistence semantics for a repeating block.",
+      "properties": {
+        "field": {
+          "discriminator": {
+            "mapping": {
+              "array": "#/$defs/Array",
+              "cellid": "#/$defs/CellID",
+              "double": "#/$defs/Double",
+              "file": "#/$defs/File",
+              "integer": "#/$defs/Integer",
+              "keyword": "#/$defs/Keyword",
+              "list": "#/$defs/List",
+              "record": "#/$defs/Record",
+              "string": "#/$defs/String",
+              "union": "#/$defs/Union"
+            },
+            "propertyName": "type"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Keyword"
+            },
+            {
+              "$ref": "#/$defs/String"
+            },
+            {
+              "$ref": "#/$defs/Integer"
+            },
+            {
+              "$ref": "#/$defs/Double"
+            },
+            {
+              "$ref": "#/$defs/CellID"
+            },
+            {
+              "$ref": "#/$defs/File"
+            },
+            {
+              "$ref": "#/$defs/Array"
+            },
+            {
+              "$ref": "#/$defs/Record"
+            },
+            {
+              "$ref": "#/$defs/Union"
+            },
+            {
+              "$ref": "#/$defs/List"
+            }
+          ],
+          "title": "Field"
+        },
+        "persistence": {
+          "default": "none",
+          "enum": [
+            "none",
+            "replace",
+            "per_array",
+            "per_setting"
+          ],
+          "title": "Persistence",
+          "type": "string"
+        },
+        "empty_clears": {
+          "default": false,
+          "title": "Empty Clears",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "field"
+      ],
+      "title": "BlockHeader",
+      "type": "object"
+    },
+    "CellID": {
+      "additionalProperties": false,
+      "description": "Grid cell reference (1-based on disk, width ``ncelldim``).",
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "longname": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Longname"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "optional": {
+          "default": false,
+          "title": "Optional",
+          "type": "boolean"
+        },
+        "when": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "When"
+        },
+        "default": {
+          "anyOf": [
+            {},
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Default"
+        },
+        "developmode": {
+          "default": false,
+          "title": "Developmode",
+          "type": "boolean"
+        },
+        "netcdf": {
+          "default": false,
+          "title": "Netcdf",
+          "type": "boolean"
+        },
+        "tagged": {
+          "default": true,
+          "title": "Tagged",
+          "type": "boolean"
+        },
+        "removed": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Removed"
+        },
+        "deprecated": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Deprecated"
+        },
+        "type": {
+          "const": "cellid",
+          "default": "cellid",
+          "title": "Type",
+          "type": "string"
+        },
+        "model": {
+          "anyOf": [
+            {
+              "enum": [
+                "model1",
+                "model2"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Model"
+        },
+        "allow_zero": {
+          "default": false,
+          "title": "Allow Zero",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "CellID",
+      "type": "object"
+    },
+    "Double": {
+      "additionalProperties": false,
+      "description": "Floating-point scalar field in a MODFLOW 6 input file.",
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "longname": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Longname"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "optional": {
+          "default": false,
+          "title": "Optional",
+          "type": "boolean"
+        },
+        "when": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "When"
+        },
+        "default": {
+          "anyOf": [
+            {},
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Default"
+        },
+        "developmode": {
+          "default": false,
+          "title": "Developmode",
+          "type": "boolean"
+        },
+        "netcdf": {
+          "default": false,
+          "title": "Netcdf",
+          "type": "boolean"
+        },
+        "tagged": {
+          "default": true,
+          "title": "Tagged",
+          "type": "boolean"
+        },
+        "removed": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Removed"
+        },
+        "deprecated": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Deprecated"
+        },
+        "type": {
+          "const": "double",
+          "default": "double",
+          "title": "Type",
+          "type": "string"
+        },
+        "time_series": {
+          "default": false,
+          "title": "Time Series",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "Double",
+      "type": "object"
+    },
+    "File": {
+      "additionalProperties": false,
+      "description": "Input or output file reference, optionally binding a child component.",
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "longname": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Longname"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "optional": {
+          "default": false,
+          "title": "Optional",
+          "type": "boolean"
+        },
+        "when": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "When"
+        },
+        "default": {
+          "anyOf": [
+            {},
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Default"
+        },
+        "developmode": {
+          "default": false,
+          "title": "Developmode",
+          "type": "boolean"
+        },
+        "netcdf": {
+          "default": false,
+          "title": "Netcdf",
+          "type": "boolean"
+        },
+        "tagged": {
+          "default": true,
+          "title": "Tagged",
+          "type": "boolean"
+        },
+        "removed": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Removed"
+        },
+        "deprecated": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Deprecated"
+        },
+        "type": {
+          "const": "file",
+          "default": "file",
+          "title": "Type",
+          "type": "string"
+        },
+        "direction": {
+          "enum": [
+            "in",
+            "out"
+          ],
+          "title": "Direction",
+          "type": "string"
+        },
+        "mode_keyword": {
+          "default": true,
+          "title": "Mode Keyword",
+          "type": "boolean"
+        },
+        "component": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Component"
+        },
+        "component_ftype": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Component Ftype"
+        },
+        "hosts": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Hosts"
+        }
+      },
+      "required": [
+        "name",
+        "direction"
+      ],
+      "title": "File",
+      "type": "object"
+    },
+    "ForeignKey": {
+      "additionalProperties": false,
+      "description": "Strictly local foreign key within the same component file.\n\nSupports either:\n- ``path`` (``\"block.field\"``) with an optional local ``scope`` sibling column;\n- ``bound`` (``\"<=dim\"``), for positional 1-based indices bounded by a visible dimension.\n\nCross-component references, role key sets, and named rules belong in Layer 1\nand Layer 2, not in the file-format IDL.",
+      "properties": {
+        "path": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Path"
+        },
+        "bound": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Bound"
+        },
+        "scope": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Scope"
+        }
+      },
+      "title": "ForeignKey",
+      "type": "object"
+    },
+    "InputDim": {
+      "additionalProperties": false,
+      "description": "Named dimension resolvable from input fields at parse time.",
+      "properties": {
+        "value": {
+          "title": "Value",
+          "type": "string"
+        },
+        "scope": {
+          "default": "component",
+          "enum": [
+            "component",
+            "model",
+            "simulation"
+          ],
+          "title": "Scope",
+          "type": "string"
+        }
+      },
+      "required": [
+        "value"
+      ],
+      "title": "InputDim",
+      "type": "object"
+    },
+    "Integer": {
+      "additionalProperties": false,
+      "description": "Integer field in a MODFLOW 6 input file.",
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "longname": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Longname"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "optional": {
+          "default": false,
+          "title": "Optional",
+          "type": "boolean"
+        },
+        "when": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "When"
+        },
+        "default": {
+          "anyOf": [
+            {},
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Default"
+        },
+        "developmode": {
+          "default": false,
+          "title": "Developmode",
+          "type": "boolean"
+        },
+        "netcdf": {
+          "default": false,
+          "title": "Netcdf",
+          "type": "boolean"
+        },
+        "tagged": {
+          "default": true,
+          "title": "Tagged",
+          "type": "boolean"
+        },
+        "removed": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Removed"
+        },
+        "deprecated": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Deprecated"
+        },
+        "type": {
+          "const": "integer",
+          "default": "integer",
+          "title": "Type",
+          "type": "string"
+        },
+        "valid": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Valid"
+        },
+        "time_series": {
+          "default": false,
+          "title": "Time Series",
+          "type": "boolean"
+        },
+        "index": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "const": "signed",
+              "type": "string"
+            }
+          ],
+          "default": false,
+          "title": "Index"
+        },
+        "pk": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "#/$defs/PrimaryKey"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "fk": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/ForeignKey"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "allow_zero": {
+          "default": false,
+          "title": "Allow Zero",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "Integer",
+      "type": "object"
+    },
+    "Keyword": {
+      "additionalProperties": false,
+      "description": "Keyword token in a MODFLOW 6 input file.",
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "longname": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Longname"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "optional": {
+          "default": false,
+          "title": "Optional",
+          "type": "boolean"
+        },
+        "when": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "When"
+        },
+        "default": {
+          "anyOf": [
+            {},
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Default"
+        },
+        "developmode": {
+          "default": false,
+          "title": "Developmode",
+          "type": "boolean"
+        },
+        "netcdf": {
+          "default": false,
+          "title": "Netcdf",
+          "type": "boolean"
+        },
+        "removed": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Removed"
+        },
+        "deprecated": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Deprecated"
+        },
+        "type": {
+          "const": "keyword",
+          "default": "keyword",
+          "title": "Type",
+          "type": "string"
+        },
+        "aliases": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Aliases",
+          "type": "array"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "Keyword",
+      "type": "object"
+    },
+    "List": {
+      "additionalProperties": false,
+      "description": "Repeating list of record or union entries within a block.",
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "longname": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Longname"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "optional": {
+          "default": false,
+          "title": "Optional",
+          "type": "boolean"
+        },
+        "when": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "When"
+        },
+        "default": {
+          "anyOf": [
+            {},
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Default"
+        },
+        "developmode": {
+          "default": false,
+          "title": "Developmode",
+          "type": "boolean"
+        },
+        "netcdf": {
+          "default": false,
+          "title": "Netcdf",
+          "type": "boolean"
+        },
+        "removed": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Removed"
+        },
+        "deprecated": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Deprecated"
+        },
+        "type": {
+          "const": "list",
+          "default": "list",
+          "title": "Type",
+          "type": "string"
+        },
+        "item": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Record"
+            },
+            {
+              "$ref": "#/$defs/Union"
+            }
+          ],
+          "title": "Item"
+        },
+        "shape": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Shape",
+          "type": "array"
+        }
+      },
+      "required": [
+        "name",
+        "item"
+      ],
+      "title": "List",
+      "type": "object"
+    },
+    "Model": {
+      "additionalProperties": false,
+      "description": "Model name-file specification (logical metadata lives in Layer 1).",
+      "properties": {
+        "schema_version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": "2.0.0.dev0",
+          "title": "Schema Version"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "parent": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Parent"
+        },
+        "ftype": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ftype"
+        },
+        "developmode": {
+          "default": false,
+          "title": "Developmode",
+          "type": "boolean"
+        },
+        "dims": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "$ref": "#/$defs/InputDim"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Dims"
+        },
+        "blocks": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "$ref": "#/$defs/Block"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Blocks"
+        },
+        "observations": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "discriminator": {
+                  "mapping": {
+                    "array": "#/$defs/Array",
+                    "cellid": "#/$defs/CellID",
+                    "double": "#/$defs/Double",
+                    "integer": "#/$defs/Integer",
+                    "record": "#/$defs/Record",
+                    "string": "#/$defs/String",
+                    "union": "#/$defs/Union"
+                  },
+                  "propertyName": "type"
+                },
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/Integer"
+                  },
+                  {
+                    "$ref": "#/$defs/Double"
+                  },
+                  {
+                    "$ref": "#/$defs/String"
+                  },
+                  {
+                    "$ref": "#/$defs/CellID"
+                  },
+                  {
+                    "$ref": "#/$defs/Array"
+                  },
+                  {
+                    "$ref": "#/$defs/Record"
+                  },
+                  {
+                    "$ref": "#/$defs/Union"
+                  }
+                ]
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Observations"
+        },
+        "type": {
+          "const": "model",
+          "default": "model",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "Model",
+      "type": "object"
+    },
+    "Package": {
+      "additionalProperties": false,
+      "description": "Package, exchange, solution, or utility input-file specification.",
+      "properties": {
+        "schema_version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": "2.0.0.dev0",
+          "title": "Schema Version"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "parent": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Parent"
+        },
+        "ftype": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ftype"
+        },
+        "developmode": {
+          "default": false,
+          "title": "Developmode",
+          "type": "boolean"
+        },
+        "dims": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "$ref": "#/$defs/InputDim"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Dims"
+        },
+        "blocks": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "$ref": "#/$defs/Block"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Blocks"
+        },
+        "observations": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "discriminator": {
+                  "mapping": {
+                    "array": "#/$defs/Array",
+                    "cellid": "#/$defs/CellID",
+                    "double": "#/$defs/Double",
+                    "integer": "#/$defs/Integer",
+                    "record": "#/$defs/Record",
+                    "string": "#/$defs/String",
+                    "union": "#/$defs/Union"
+                  },
+                  "propertyName": "type"
+                },
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/Integer"
+                  },
+                  {
+                    "$ref": "#/$defs/Double"
+                  },
+                  {
+                    "$ref": "#/$defs/String"
+                  },
+                  {
+                    "$ref": "#/$defs/CellID"
+                  },
+                  {
+                    "$ref": "#/$defs/Array"
+                  },
+                  {
+                    "$ref": "#/$defs/Record"
+                  },
+                  {
+                    "$ref": "#/$defs/Union"
+                  }
+                ]
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Observations"
+        },
+        "type": {
+          "const": "package",
+          "default": "package",
+          "title": "Type",
+          "type": "string"
+        },
+        "multi": {
+          "default": false,
+          "title": "Multi",
+          "type": "boolean"
+        },
+        "subtype": {
+          "anyOf": [
+            {
+              "enum": [
+                "solution",
+                "exchange",
+                "stress",
+                "advanced",
+                "utility"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Subtype"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "Package",
+      "type": "object"
+    },
+    "PrimaryKey": {
+      "additionalProperties": false,
+      "description": "Local primary key on a list item column, optionally scoped by a sibling column.",
+      "properties": {
+        "scope": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Scope"
+        }
+      },
+      "title": "PrimaryKey",
+      "type": "object"
+    },
+    "Record": {
+      "additionalProperties": false,
+      "description": "Ordered sequence of fields on one logical input line.",
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "longname": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Longname"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "optional": {
+          "default": false,
+          "title": "Optional",
+          "type": "boolean"
+        },
+        "when": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "When"
+        },
+        "default": {
+          "anyOf": [
+            {},
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Default"
+        },
+        "developmode": {
+          "default": false,
+          "title": "Developmode",
+          "type": "boolean"
+        },
+        "netcdf": {
+          "default": false,
+          "title": "Netcdf",
+          "type": "boolean"
+        },
+        "removed": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Removed"
+        },
+        "deprecated": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Deprecated"
+        },
+        "type": {
+          "const": "record",
+          "default": "record",
+          "title": "Type",
+          "type": "string"
+        },
+        "fields": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "discriminator": {
+                  "mapping": {
+                    "cellid": "#/$defs/CellID",
+                    "double": "#/$defs/Double",
+                    "file": "#/$defs/File",
+                    "integer": "#/$defs/Integer",
+                    "keyword": "#/$defs/Keyword",
+                    "string": "#/$defs/String"
+                  },
+                  "propertyName": "type"
+                },
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/Keyword"
+                  },
+                  {
+                    "$ref": "#/$defs/String"
+                  },
+                  {
+                    "$ref": "#/$defs/Integer"
+                  },
+                  {
+                    "$ref": "#/$defs/Double"
+                  },
+                  {
+                    "$ref": "#/$defs/CellID"
+                  },
+                  {
+                    "$ref": "#/$defs/File"
+                  }
+                ]
+              },
+              {
+                "$ref": "#/$defs/Array"
+              },
+              {
+                "$ref": "#/$defs/Record"
+              },
+              {
+                "$ref": "#/$defs/Union"
+              }
+            ]
+          },
+          "title": "Fields",
+          "type": "object"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "Record",
+      "type": "object"
+    },
+    "Simulation": {
+      "additionalProperties": false,
+      "description": "Simulation name-file specification.",
+      "properties": {
+        "schema_version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": "2.0.0.dev0",
+          "title": "Schema Version"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "parent": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Parent"
+        },
+        "ftype": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ftype"
+        },
+        "developmode": {
+          "default": false,
+          "title": "Developmode",
+          "type": "boolean"
+        },
+        "dims": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "$ref": "#/$defs/InputDim"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Dims"
+        },
+        "blocks": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "$ref": "#/$defs/Block"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Blocks"
+        },
+        "observations": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "discriminator": {
+                  "mapping": {
+                    "array": "#/$defs/Array",
+                    "cellid": "#/$defs/CellID",
+                    "double": "#/$defs/Double",
+                    "integer": "#/$defs/Integer",
+                    "record": "#/$defs/Record",
+                    "string": "#/$defs/String",
+                    "union": "#/$defs/Union"
+                  },
+                  "propertyName": "type"
+                },
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/Integer"
+                  },
+                  {
+                    "$ref": "#/$defs/Double"
+                  },
+                  {
+                    "$ref": "#/$defs/String"
+                  },
+                  {
+                    "$ref": "#/$defs/CellID"
+                  },
+                  {
+                    "$ref": "#/$defs/Array"
+                  },
+                  {
+                    "$ref": "#/$defs/Record"
+                  },
+                  {
+                    "$ref": "#/$defs/Union"
+                  }
+                ]
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Observations"
+        },
+        "type": {
+          "const": "simulation",
+          "default": "simulation",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "Simulation",
+      "type": "object"
+    },
+    "String": {
+      "additionalProperties": false,
+      "description": "String field in a MODFLOW 6 input file.",
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "longname": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Longname"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "optional": {
+          "default": false,
+          "title": "Optional",
+          "type": "boolean"
+        },
+        "when": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "When"
+        },
+        "default": {
+          "anyOf": [
+            {},
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Default"
+        },
+        "developmode": {
+          "default": false,
+          "title": "Developmode",
+          "type": "boolean"
+        },
+        "netcdf": {
+          "default": false,
+          "title": "Netcdf",
+          "type": "boolean"
+        },
+        "tagged": {
+          "default": true,
+          "title": "Tagged",
+          "type": "boolean"
+        },
+        "removed": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Removed"
+        },
+        "deprecated": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Deprecated"
+        },
+        "type": {
+          "const": "string",
+          "default": "string",
+          "title": "Type",
+          "type": "string"
+        },
+        "valid": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Valid"
+        },
+        "case_sensitive": {
+          "default": false,
+          "title": "Case Sensitive",
+          "type": "boolean"
+        },
+        "time_series": {
+          "default": false,
+          "title": "Time Series",
+          "type": "boolean"
+        },
+        "pk": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "#/$defs/PrimaryKey"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "fk": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/ForeignKey"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "dynamic": {
+          "default": false,
+          "title": "Dynamic",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "String",
+      "type": "object"
+    },
+    "Union": {
+      "additionalProperties": false,
+      "description": "Tagged union of alternative field forms.",
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "longname": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Longname"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "optional": {
+          "default": false,
+          "title": "Optional",
+          "type": "boolean"
+        },
+        "when": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "When"
+        },
+        "default": {
+          "anyOf": [
+            {},
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Default"
+        },
+        "developmode": {
+          "default": false,
+          "title": "Developmode",
+          "type": "boolean"
+        },
+        "netcdf": {
+          "default": false,
+          "title": "Netcdf",
+          "type": "boolean"
+        },
+        "removed": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Removed"
+        },
+        "deprecated": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Deprecated"
+        },
+        "type": {
+          "const": "union",
+          "default": "union",
+          "title": "Type",
+          "type": "string"
+        },
+        "arms": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "discriminator": {
+                  "mapping": {
+                    "cellid": "#/$defs/CellID",
+                    "double": "#/$defs/Double",
+                    "file": "#/$defs/File",
+                    "integer": "#/$defs/Integer",
+                    "keyword": "#/$defs/Keyword",
+                    "string": "#/$defs/String"
+                  },
+                  "propertyName": "type"
+                },
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/Keyword"
+                  },
+                  {
+                    "$ref": "#/$defs/String"
+                  },
+                  {
+                    "$ref": "#/$defs/Integer"
+                  },
+                  {
+                    "$ref": "#/$defs/Double"
+                  },
+                  {
+                    "$ref": "#/$defs/CellID"
+                  },
+                  {
+                    "$ref": "#/$defs/File"
+                  }
+                ]
+              },
+              {
+                "$ref": "#/$defs/Array"
+              },
+              {
+                "$ref": "#/$defs/Record"
+              }
+            ]
+          },
+          "title": "Arms",
+          "type": "object"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "Union",
+      "type": "object"
+    }
+  },
+  "discriminator": {
+    "mapping": {
+      "model": "#/$defs/Model",
+      "package": "#/$defs/Package",
+      "simulation": "#/$defs/Simulation"
+    },
+    "propertyName": "type"
+  },
+  "oneOf": [
+    {
+      "$ref": "#/$defs/Simulation"
+    },
+    {
+      "$ref": "#/$defs/Model"
+    },
+    {
+      "$ref": "#/$defs/Package"
+    }
+  ]
+}
