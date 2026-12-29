@@ -521,7 +521,7 @@ def component_ddl(
         ]
         for fname, field in opt_block.fields.items():
             if logical is not None and fname in logical.options.options:
-                label = logical.options.classify(fname, component.name).label
+                label = logical.options.classify(fname).label
                 if label in ("directive", "layout"):
                     continue
             mapped = _field_sql_column(field)

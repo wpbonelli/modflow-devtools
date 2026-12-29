@@ -1,9 +1,0 @@
-schema_version = "0.1.0"
-name = "maw"
-entity = "package"
-description = "Multi-Aquifer Well package with sparse-table (keystring) period deltas."
-period_representation = "sparse_table"
-
-[[variants]]
-component = "gwf-maw"
-lens_kind = "syntactic"

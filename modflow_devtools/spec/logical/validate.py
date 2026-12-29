@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import re
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
@@ -12,8 +11,6 @@ from modflow_devtools.spec.logical.schema import LogicalSpec, infer_entity
 
 if TYPE_CHECKING:
     from modflow_devtools.spec.logical.schema import AnyComponent, AnyFileSpecs
-
-_IDENT_RE = re.compile(r"^[A-Za-z_]\w*$")
 
 
 @dataclass(frozen=True)
@@ -226,105 +223,40 @@ def _validate_roles(spec: LogicalSpec, dfns: AnyFileSpecs) -> list[ValidationIss
                             message=f"Component {cname!r} does not see 'ncpl' dimension",
                         )
                     )
-            elif impl.kind == "observations":
-                if not comp.observations:
-                    issues.append(
-                        ValidationIssue(
-                            check="role_observations",
-                            subject=f"{rname}.{cname}",
-                            message=f"Component {cname!r} declares no [observations] table",
-                        )
-                    )
-
-    obs_role = spec.roles.roles.get("observable")
-    if obs_role is not None:
-        dfn_observable = {n for n, c in dfns.components.items() if c.observations}
-        role_observable = set(obs_role.implementations)
-        for missing in sorted(dfn_observable - role_observable):
-            issues.append(
-                ValidationIssue(
-                    check="role_observations",
-                    subject=f"observable.{missing}",
-                    message=(
-                        f"Component {missing!r} declares [observations] but is missing from "
-                        "logical/roles.toml [roles.observable]"
-                    ),
-                )
-            )
     return issues
 
 
-def _validate_concepts(spec: LogicalSpec, dfns: AnyFileSpecs) -> list[ValidationIssue]:
+def _validate_variants(spec: LogicalSpec, dfns: AnyFileSpecs) -> list[ValidationIssue]:
     issues: list[ValidationIssue] = []
-    for cname, concept in sorted(spec.concepts.items()):
-        variant_comps: list[AnyComponent] = []
-        for variant in concept.variants:
-            comp = dfns.components.get(variant.component)
-            if comp is None:
-                issues.append(
-                    ValidationIssue(
-                        check="concept_variant",
-                        subject=f"{cname}.{variant.component}",
-                        message=f"Variant component {variant.component!r} does not exist in DFNs",
-                    )
+    for vname, vspec in sorted(spec.simulation.variants.items()):
+        comp = dfns.components.get(vname)
+        if comp is None:
+            issues.append(
+                ValidationIssue(
+                    check="variant_component",
+                    subject=vname,
+                    message=f"Variant component {vname!r} does not exist in DFNs",
                 )
-                continue
-            variant_comps.append(comp)
-            if variant.discriminator is not None and _IDENT_RE.match(variant.discriminator):
-                opt_block = (comp.blocks or {}).get("options")
-                opt_names = set(opt_block.fields) if opt_block is not None else set()
-                if variant.discriminator not in opt_names:
-                    issues.append(
-                        ValidationIssue(
-                            check="concept_discriminator",
-                            subject=f"{cname}.{variant.component}",
-                            message=(
-                                f"Discriminator option {variant.discriminator!r} is not in "
-                                f"{variant.component}'s options block"
-                            ),
-                        )
-                    )
-
-        all_variant_opts: set[str] = set()
-        for comp in variant_comps:
-            opt_block = (comp.blocks or {}).get("options")
-            if opt_block is not None:
-                all_variant_opts.update(opt_block.fields)
-
-        for lens in concept.layout_lenses:
-            if lens.option not in all_variant_opts:
-                issues.append(
-                    ValidationIssue(
-                        check="concept_lens_option",
-                        subject=f"{cname}.{lens.option}",
-                        message=(
-                            f"Layout lens option {lens.option!r} does not appear in any variant "
-                            f"of concept {cname!r}"
-                        ),
-                    )
+            )
+            continue
+        if vspec.base not in dfns.components:
+            issues.append(
+                ValidationIssue(
+                    check="variant_base",
+                    subject=vname,
+                    message=f"Variant base component {vspec.base!r} does not exist in DFNs",
                 )
-            for other in lens.spans_components:
-                if other not in dfns.components:
-                    issues.append(
-                        ValidationIssue(
-                            check="concept_lens_span",
-                            subject=f"{cname}.{lens.option}",
-                            message=f"Spanned component {other!r} does not exist in DFNs",
-                        )
-                    )
-
-        for derived in concept.derived_attrs:
-            if derived.option not in all_variant_opts:
-                issues.append(
-                    ValidationIssue(
-                        check="concept_derived_option",
-                        subject=f"{cname}.{derived.name}",
-                        message=(
-                            f"Derived attribute option {derived.option!r} does not appear in any "
-                            f"variant of concept {cname!r}"
-                        ),
-                    )
+            )
+        opt_block = (comp.blocks or {}).get("options")
+        opt_names = set(opt_block.fields) if opt_block is not None else set()
+        if vspec.option not in opt_names:
+            issues.append(
+                ValidationIssue(
+                    check="variant_option",
+                    subject=f"{vname}.{vspec.option}",
+                    message=f"Variant option {vspec.option!r} is not in {vname}'s options block",
                 )
+            )
     return issues
 
 
@@ -448,7 +380,7 @@ def validate_logical(spec: LogicalSpec, dfns: AnyFileSpecs | None = None) -> lis
     issues.extend(_validate_options_coverage(spec, dfns))
     issues.extend(_validate_models(spec, dfns))
     issues.extend(_validate_roles(spec, dfns))
-    issues.extend(_validate_concepts(spec, dfns))
+    issues.extend(_validate_variants(spec, dfns))
     issues.extend(_validate_hosts(spec, dfns))
     issues.extend(_validate_cellid_models(spec, dfns))
     return issues

@@ -227,7 +227,7 @@ def test_packaged_rules_validate_cleanly_against_corpus(
     assert len(rule_schema.static_rows["exchange_type_spec"]) == 8
     assert len(rule_schema.static_rows["apt_component"]) == 8
     assert len(rule_schema.static_rows["obs_form"]) > 300
-    assert len(rule_schema.static_rows["role_impl"]) > 100
+    assert len(rule_schema.static_rows["role_impl"]) == 53
 
     # All packaged violation predicates have metadata and compile to SQLite views
     violations = rule_program.violation_predicates()

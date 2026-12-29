@@ -79,6 +79,9 @@ model_has_mvt(tm) :-
     package(tm, _, ptype),
     ptype in {"gwt-mvt", "gwe-mve"}.
 
+obs_component(comp_type) :-
+    obs_form(comp_type, _, _, _, _).
+
 obs_type_exists(comp_type, obstype) :-
     obs_form(comp_type, obstype, _, _, _).
 
@@ -330,17 +333,17 @@ err_spc_maxbound_too_small(tm, spc_id, fp, fm, spc_mb, fp_mb) :-
 
 @severity error
 @kind reference
-@message "OBS target {owner}.{target} ({target_type}) does not implement the observable role"
+@message "OBS target {owner}.{target} ({target_type}) does not support observations"
 err_obs_unobservable_target(owner, target, target_type) :-
     obs_entry(owner, target, target_type, _, _, _, _, _),
-    !role_impl("observable", target_type, _, _, _).
+    !obs_component(target_type).
 
 @severity error
 @kind domain
 @message "OBS on {owner}.{target} ({target_type}): unknown observation type {obstype}"
 err_obs_unknown_type(owner, target, target_type, obstype) :-
     obs_entry(owner, target, target_type, obstype, _, _, _, _),
-    role_impl("observable", target_type, _, _, _),
+    obs_component(target_type),
     !obs_type_exists(target_type, obstype).
 
 @severity error

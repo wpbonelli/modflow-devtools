@@ -10,7 +10,6 @@ This document describes the MODFLOW 6 specification in `modflow_devtools.spec`. 
   - [Simulation graph](#simulation-graph)
   - [Roles](#roles)
   - [Option catalog](#option-catalog)
-  - [Logical concepts](#logical-concepts)
   - [Relational constraints](#relational-constraints)
   - [Validation](#validation)
 - [Input-file format](#input-file-format)
@@ -38,7 +37,7 @@ The specification separates MODFLOW 6 metadata into a logical specification and 
 
 | Part | Question | Location | Format |
 |---|---|---|---|
-| **Logical specification** | What is a simulation, and when is it valid? Entities, graph relationships, roles, option classifications, multi-variant concepts, and relational constraints. | `modflow_devtools/spec/logical/` | Declarative TOML and stratified Datalog (`constraints.dl`) |
+| **Logical specification** | What is a simulation, and when is it valid? Entities, graph relationships, variants, roles, option classifications, and relational constraints. | `modflow_devtools/spec/logical/` | Declarative TOML and stratified Datalog (`constraints.dl`) |
 | **Input-file format** | How are components serialized to MF6 ASCII and binary input files? | `modflow_devtools/spec/formats/mf6_files/` | Per-component TOML / JSON |
 | **Runtime memory format** | How does MF6 expose components in the Memory Manager and BMI? | `modflow_devtools/spec/formats/mf6_memory/` | Per-component TOML / JSON |
 | **NetCDF profile** | How are components serialized to CF/UGRID NetCDF files? | Reserved (`formats/mf6_netcdf/`) | Convention profile |
@@ -48,10 +47,9 @@ The specification separates MODFLOW 6 metadata into a logical specification and 
 ```text
 modflow_devtools/spec/
 ├── logical/
-│   ├── simulation.toml       # Top-level entity graph and model type metadata
+│   ├── simulation.toml       # Top-level entity graph, model metadata, and variants
 │   ├── roles.toml            # Cross-component role interfaces and implementations
 │   ├── options.toml          # Canonical option catalog (logical/layout/directive/mixed)
-│   ├── concepts/             # Concept overrides (~20 files where logical != file layout)
 │   ├── constraints.dl        # Cross-component derived relations and invariants
 │   └── rules/                # Datalog parser, static type-checker, and SQLite compiler
 └── formats/
@@ -71,13 +69,13 @@ Each specification (`logical/`, `formats/mf6_files/`, `formats/mf6_memory/`) tra
 
 ## Logical specification
 
-`modflow_devtools/spec/logical/` describes the encoding-free domain model and invariants of a MODFLOW 6 simulation. About 90% of components have a 1:1 correspondence between their logical fields and their input-file fields. Rather than duplicating every component definition, the logical specification defines the simulation-level entity graph, cross-component roles, the canonical option catalog, concept overrides where logical structure diverges from file layout, and relational constraints in `constraints.dl`. Every other component projects 1:1 from `formats/mf6_files/`, filtered by option labels.
+`modflow_devtools/spec/logical/` describes the encoding-free domain model and invariants of a MODFLOW 6 simulation. Rather than duplicating per-component field definitions, the logical specification defines the simulation-level entity graph and variant pairs, cross-component roles, the canonical option catalog, and relational constraints in `constraints.dl`. Components project directly from `formats/mf6_files/`, filtered by option labels.
 
 Load the logical specification with `modflow_devtools.spec.load_logical()` and its constraints with `modflow_devtools.spec.load_rules()`.
 
 ### Simulation graph
 
-`logical/simulation.toml` defines two top-level tables: `entities` and `models`.
+`logical/simulation.toml` defines three top-level tables: `entities`, `models`, and `variants`.
 
 Each entry in `[entities.<name>]` declares a node in the simulation graph:
 
@@ -108,13 +106,20 @@ Each entry in `[models.<component>]` records logical model-type metadata (kept o
 - `solution`: `"sln-ims" | "sln-ems" | null` (default `null`). Required numerical solution type.
 - `discretizations`: `[string]` (default `[]`). Valid discretization package components for the model type (e.g., `["gwf-dis", "gwf-disv", "gwf-disu"]`).
 
+Each entry in `[variants.<component>]` maps an alternate input-encoding component to its canonical base component:
+
+- `base`: `string`. Canonical list-based component sharing the same logical fields (e.g., `"gwf-rch"` for `gwf-rcha`, `"gwf-wel"` for `gwf-welg`, `"utl-spc"` for `utl-spca`).
+- `option`: `string`. Layout option selecting the alternate encoding (`"readasarrays"` or `"readarraygrid"`).
+
+Calling `logical.resolve(file_specs)` produces a `LogicalComponent` for every component in `file_specs`, mapping each to its entity, base variant (if any), roles, and partitioned option lists (`logical_options`, `layout_options`, `directive_options`, `mixed_options`).
+
 ### Roles
 
 `logical/roles.toml` defines cross-component interfaces (roles) used when a reference target can be one of several component types.
 
 Each entry in `[roles.<name>]` specifies:
 
-- `key_kind`: `"index" | "pk" | "ncpl_align" | "obs_dispatch"`. What kind of key the role exposes.
+- `key_kind`: `"index" | "pk" | "ncpl_align"`. What kind of key the role exposes.
 - `gate_option`: `string | null` (default `null`). Option that must be enabled on a component for it to participate in the role (e.g., `"mover"` for mover roles).
 - `description`: `string | null` (default `null`).
 - `implementations`: `{component: RoleImpl}`. Per-component mapping specifying how each component implements the role.
@@ -123,9 +128,9 @@ A `RoleImpl` is written as a shorthand string or an inline table with exactly on
 
 - `"block.field"` or `{path = "block.field"}`: a local primary-key column (e.g., `"packagedata.ifno"`, `"outlets.outletno"`).
 - `"<=dim"` or `{bound = "dim"}`: 1-based positional indices from `1` to `dim` (e.g., `"<=maxbound"`, `"<=nlakeconn"`, `"<=ngwfnodes"`).
-- `"ncpl"` or `"observations"` (or `{kind = "..."}`): cell-column alignment for layer-array packages (`gwf-rcha`, `gwf-evta`) or observation-type dispatch from `[observations]`.
+- `"ncpl"` or `{kind = "ncpl"}`: cell-column alignment for layer-array packages (`gwf-rcha`, `gwf-evta`).
 
-The five roles in MODFLOW 6 are:
+The four roles in MODFLOW 6 are:
 
 | Role | `key_kind` | `gate_option` | Purpose |
 |---|---|---|---|
@@ -133,7 +138,8 @@ The five roles in MODFLOW 6 are:
 | `mover_receiver` | `index` | `mover` | Advanced packages receiving diverted water, mass, or energy from `gwf-mvr`. |
 | `bound` | `index` | none | Packages exposing 1-based boundary indices referenced by list-based `utl-spc`. |
 | `layer_array_bound` | `ncpl_align` | none | Layer-array packages (`gwf-rcha`, `gwf-evta`) paired with array-based `utl-spca`. |
-| `observable` | `obs_dispatch` | none | Components declaring observation types dispatched by `utl-obs`. |
+
+Observation dispatch is derived directly from `[observations]` tables in `formats/mf6_files/` rather than duplicated as a role.
 
 ### Option catalog
 
@@ -148,29 +154,9 @@ Each entry in `[options.<name>]` declares:
   - `mixed`: changes both data encoding and numerical formulation (`head_based` in `gwf-csub`).
 - `attributes`: `["schema" | "binding", ...]` (default `[]`). Orthogonal structural flags: `schema` marks options that switch other fields on via `when` (e.g., `boundnames`, `surf_rate_specified`); `binding` marks options that attach child files or activate cross-component bindings (e.g., `mover`, `obs_filerecord`, `ts_filerecord`).
 - `stage`: `"none" | "constant" | "edit" | "run"` (default `"none"`). When a derived value controlled by this option can be resolved: `constant` (class-level), `edit` (static inputs available before running MF6, such as `k22overk` or `storagecoefficient`), or `run` (depends on simulated state, such as `local_z` or `auxmultname`). A `layout` option cannot have `stage = "run"`.
-- `overrides`: `{component: {label, attributes, stage, notes}}` (default `{}`). Per-component overrides when the same option name plays a different role on a specific component.
 - `notes`: `string | null` (default `null`).
 
 Tools use `options.toml` to separate logical model data from layout/directive encoding metadata (for example, placing `logical`/`mixed` options in xarray `Dataset.attrs` and `layout`/`directive` options in `Dataset.encoding`, or ignoring `layout`/`directive` options during logical equivalence comparisons).
-
-### Logical concepts
-
-`logical/concepts/*.toml` contains ~20 concept files covering component families where logical semantics differ from per-file input layout:
-
-- Variant families sharing one logical concept (`recharge` for `gwf-rch`/`gwf-rcha`, `evap` for `gwf-evt`/`gwf-evta`, `spc` for `utl-spc`/`utl-spca`, grid-array stress pairs `chd`/`chdg`, `drn`/`drng`, `ghb`/`ghbg`, `riv`/`rivg`, `wel`/`welg`).
-- Cross-component or static layout encodings (`npf` for `k22overk`/`k33overk` spanning `utl-tvk`, `sto` for `storagecoefficient` spanning `utl-tvs`, `mvr` for `modelnames`, `csub`, `dfw`, `prt_prp`, `prt_oc`, `solver`).
-- Advanced packages with feature-keyed settings (`lak`, `maw`, `sfr`, `uzf`).
-
-Each concept file declares:
-
-- `name`: unique concept identifier.
-- `entity`: entity name from `simulation.toml` (default `"package"`).
-- `period_representation`: `"snapshot" | "per_array" | "delta" | "sparse_table" | null`. Logical time-varying representation.
-- `variants`: list of `VariantLens` entries (`component`, optional `discriminator` option, `lens_kind` in `syntactic | cross_component | computed | partial`, and `partial_conditions` stating when a lossless round trip to that variant is valid).
-- `derived_attrs`: list of `DerivedAttr` entries (`name`, `stage`, optional `option`, `depends_on`, `description`).
-- `layout_lenses`: list of `LayoutOptionLens` entries (`option`, `lens_kind`, `stage`, `spans_components`, `description`).
-
-Every concrete component belongs to at most one concept. Calling `logical.resolve(file_specs)` produces a `LogicalComponent` for every component in `file_specs`, mapping each to its entity, concept (if any), roles, and partitioned option lists (`logical_options`, `layout_options`, `directive_options`, `mixed_options`).
 
 ### Relational constraints
 
@@ -246,7 +232,7 @@ The rules check simulation graph integrity, SSM/SPC pairing and mutual exclusion
 - Every non-`developmode` option field across all components exists in `logical/options.toml`.
 - Every `File.hosts` entry in `formats/mf6_files/` names a declared attribute, arrow, or key on the target entity in `simulation.toml` and a sibling column in the enclosing record.
 - Every `RoleImpl` references an existing component, a valid local `block.field` primary key or visible dimension, and a valid `gate_option` on that component.
-- Every concept variant names a valid component and every `layout_lenses` option has label `layout` or `mixed`.
+- Every `[variants]` entry references existing base and variant components and a layout/mixed option accepted by the variant component.
 
 ## Input-file format
 
@@ -560,4 +546,4 @@ Cross-component validation in MODFLOW 6 is relational: joining models, exchanges
 
 ### Partial lenses for multi-variant packages
 
-Variants such as `gwf-rch` / `gwf-rcha` and `gwf-wel` / `gwf-welg` are different file encodings of the same logical concept. Mapping from the canonical list form to an array form is a **partial lens**: it succeeds only when explicit preconditions hold (for example, at most one recharge entry per cell column per stress period, no `BOUNDNAMES`, and a layered DIS/DISV grid for `gwf-rcha`). Recording those conditions in `logical/concepts/*.toml` keeps conversion tools, validators, and documentation aligned on a single source of truth.
+Variants such as `gwf-rch` / `gwf-rcha` and `gwf-wel` / `gwf-welg` are different file encodings of the same logical package. Mapping from the canonical list form to an array form is a **partial lens**: it succeeds only when preconditions hold (for example, at most one recharge entry per cell column per stress period, no `BOUNDNAMES`, and a layered DIS/DISV grid for `gwf-rcha`). Recording the eight variant pairs in `logical/simulation.toml` (`[variants]`) lets memory validators and conversion tools resolve shared logical fields without duplicating component schemas.

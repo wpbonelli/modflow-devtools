@@ -83,3 +83,37 @@ discretizations = ["chf-disv1d"]
 dependent_variable = "stage"
 solution = "sln-ims"
 discretizations = ["olf-dis2d", "olf-disv1d", "olf-disv2d"]
+
+# Alternate input encodings sharing a base component's logical fields.
+
+[variants.gwf-chdg]
+base = "gwf-chd"
+option = "readarraygrid"
+
+[variants.gwf-drng]
+base = "gwf-drn"
+option = "readarraygrid"
+
+[variants.gwf-evta]
+base = "gwf-evt"
+option = "readasarrays"
+
+[variants.gwf-ghbg]
+base = "gwf-ghb"
+option = "readarraygrid"
+
+[variants.gwf-rcha]
+base = "gwf-rch"
+option = "readasarrays"
+
+[variants.gwf-rivg]
+base = "gwf-riv"
+option = "readarraygrid"
+
+[variants.gwf-welg]
+base = "gwf-wel"
+option = "readarraygrid"
+
+[variants.utl-spca]
+base = "utl-spc"
+option = "readasarrays"

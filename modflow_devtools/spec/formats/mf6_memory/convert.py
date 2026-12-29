@@ -3,7 +3,7 @@
 Extracts ``[memory]`` and ``[runtime_dims]`` out of legacy ``Dfns`` components and
 enriches each runtime variable with:
 
-- ``logical_source`` aligned with logical entities, concepts, and data fields
+- ``logical_source`` aligned with logical entities and data fields
   (including stress ``bound`` column lists, array-stress ``nodelist``, ``naux``/
   ``auxname_cst``, APT period arrays, ``condsat``, ``ipc``, and model ``x``);
 - ``file_source`` referencing concrete input-file fields when applicable;

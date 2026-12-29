@@ -1,9 +1,0 @@
-schema_version = "0.1.0"
-name = "uzf"
-entity = "package"
-description = "Unsaturated-Zone Flow package with period placeholder values and sparse updates."
-period_representation = "delta"
-
-[[variants]]
-component = "gwf-uzf"
-lens_kind = "syntactic"

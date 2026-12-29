@@ -43,13 +43,11 @@ def _valid_logical_sources(
     comp = file_specs.components[cname]
     valid = set(comp.get_fields(recurse=True).keys())
 
-    # Fields from sibling variants of the same logical concept (e.g., cellid on RCH for RCHA).
-    concept = logical.concept_for(cname)
-    if concept is not None:
-        for variant in concept.variants:
-            vcomp = file_specs.components.get(variant.component)
-            if vcomp is not None:
-                valid.update(vcomp.get_fields(recurse=True).keys())
+    # Fields from sibling variants sharing the same base component (e.g., cellid on RCH for RCHA).
+    for sibling in logical.variant_family(cname):
+        scomp = file_specs.components.get(sibling)
+        if scomp is not None:
+            valid.update(scomp.get_fields(recurse=True).keys())
 
     # Dependent variable of this model or its owning model (e.g., head, concentration).
     if cname in logical.simulation.models:
@@ -139,7 +137,7 @@ def validate_memory(
                         )
                     )
 
-            # 3. logical_source entries must resolve against logical / concept / component fields.
+            # 3. logical_source entries must resolve against logical / variant / component fields.
             for lref in _as_list(var.logical_source):
                 if lref not in valid_logical:
                     issues.append(
@@ -148,7 +146,7 @@ def validate_memory(
                             subject=subject,
                             message=(
                                 f"logical_source {lref!r} does not resolve on {cname!r}, "
-                                "its concept variants, or its model's dependent variable"
+                                "its variant family, or its model's dependent variable"
                             ),
                         )
                     )

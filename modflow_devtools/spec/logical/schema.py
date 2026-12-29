@@ -28,9 +28,7 @@ _DEFAULT_DATA_DIR = Path(__file__).parent
 OptionLabel = Literal["logical", "layout", "directive", "mixed"]
 OptionAttribute = Literal["schema", "binding"]
 DerivationStage = Literal["none", "constant", "edit", "run"]
-RoleKeyKind = Literal["index", "pk", "ncpl_align", "obs_dispatch"]
-LensKind = Literal["syntactic", "cross_component", "computed", "partial"]
-PeriodRepresentation = Literal["snapshot", "per_array", "delta", "sparse_table"]
+RoleKeyKind = Literal["index", "pk", "ncpl_align"]
 
 
 def _as_list(value: Any) -> Any:
@@ -51,7 +49,7 @@ def _load_role_impl(value: Any) -> Any:
     if isinstance(value, str):
         if value.startswith("<="):
             return {"bound": value[2:]}
-        if value in ("ncpl", "observations"):
+        if value == "ncpl":
             return {"kind": value}
         return {"path": value}
     return value
@@ -99,14 +97,24 @@ class ModelTypeSpec(BaseModel):
     discretizations: list[str] = Field(default_factory=list)
 
 
+class VariantSpec(BaseModel):
+    """Maps an alternate input-encoding component to its canonical base component."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    base: str
+    option: str
+
+
 class SimulationGraph(BaseModel):
-    """Top-level logical entity graph and model type metadata (`simulation.toml`)."""
+    """Top-level logical entity graph, model metadata, and variants (`simulation.toml`)."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     schema_version: str = CURRENT_LOGICAL_VERSION
     entities: dict[str, EntitySpec]
     models: dict[str, ModelTypeSpec] = Field(default_factory=dict)
+    variants: dict[str, VariantSpec] = Field(default_factory=dict)
 
     @model_validator(mode="after")
     def _validate_graph(self) -> SimulationGraph:
@@ -124,6 +132,13 @@ class SimulationGraph(BaseModel):
                     raise ValueError(
                         f"Entity {ename!r}: arrow {arrow_name!r} targets unknown entity {target!r}"
                     )
+        for vname, vspec in self.variants.items():
+            if vspec.base == vname:
+                raise ValueError(f"Variant {vname!r} cannot reference itself as base")
+            if vspec.base in self.variants:
+                raise ValueError(
+                    f"Variant {vname!r}: base {vspec.base!r} cannot itself be a variant"
+                )
         return self
 
 
@@ -134,7 +149,7 @@ class RoleImpl(BaseModel):
 
     path: str | None = None
     bound: str | None = None
-    kind: Literal["ncpl", "observations"] | None = None
+    kind: Literal["ncpl"] | None = None
     when: str | None = None
 
     @model_validator(mode="after")
@@ -184,17 +199,6 @@ class RoleCatalog(BaseModel):
         }
 
 
-class OptionOverride(BaseModel):
-    """Per-component override for an option entry in `options.toml`."""
-
-    model_config = ConfigDict(frozen=True, extra="forbid")
-
-    label: OptionLabel | None = None
-    attributes: tuple[OptionAttribute, ...] | None = None
-    stage: DerivationStage | None = None
-    notes: str | None = None
-
-
 class OptionSpec(BaseModel):
     """Classification of one distinct MODFLOW 6 option name."""
 
@@ -204,7 +208,6 @@ class OptionSpec(BaseModel):
     attributes: tuple[OptionAttribute, ...] = ()
     stage: DerivationStage = "none"
     notes: str | None = None
-    overrides: dict[str, OptionOverride] = Field(default_factory=dict)
 
     @model_validator(mode="after")
     def _validate_stage_and_attrs(self) -> OptionSpec:
@@ -213,18 +216,6 @@ class OptionSpec(BaseModel):
         if len(set(self.attributes)) != len(self.attributes):
             raise ValueError(f"Option attributes {self.attributes!r} contain duplicates")
         return self
-
-    def for_component(self, component_name: str | None) -> OptionSpec:
-        """Return the effective option classification for ``component_name``."""
-        if component_name is None or component_name not in self.overrides:
-            return self
-        ov = self.overrides[component_name]
-        return OptionSpec(
-            label=ov.label if ov.label is not None else self.label,
-            attributes=ov.attributes if ov.attributes is not None else self.attributes,
-            stage=ov.stage if ov.stage is not None else self.stage,
-            notes=ov.notes if ov.notes is not None else self.notes,
-        )
 
 
 class OptionCatalog(BaseModel):
@@ -235,72 +226,11 @@ class OptionCatalog(BaseModel):
     schema_version: str = CURRENT_LOGICAL_VERSION
     options: dict[str, OptionSpec]
 
-    def classify(self, option_name: str, component_name: str | None = None) -> OptionSpec:
-        """Return the classification for ``option_name`` (applying component overrides)."""
+    def classify(self, option_name: str) -> OptionSpec:
+        """Return the classification for ``option_name``."""
         if option_name not in self.options:
             raise KeyError(f"Option {option_name!r} is not classified in logical/options.toml")
-        return self.options[option_name].for_component(component_name)
-
-
-class DerivedAttr(BaseModel):
-    """A derived (generated) logical attribute declared by an option."""
-
-    model_config = ConfigDict(frozen=True, extra="forbid")
-
-    name: str
-    stage: Literal["constant", "edit", "run"]
-    option: str
-    depends_on: list[str] = Field(default_factory=list)
-    description: str | None = None
-
-
-class LayoutOptionLens(BaseModel):
-    """Describes how a layout or mixed option transforms data within a concept."""
-
-    model_config = ConfigDict(frozen=True, extra="forbid")
-
-    option: str
-    lens_kind: LensKind
-    stage: DerivationStage = "none"
-    spans_components: list[str] = Field(default_factory=list)
-    partial_conditions: list[str] = Field(default_factory=list)
-    description: str | None = None
-
-
-class VariantLens(BaseModel):
-    """Maps one concrete input-file component onto a logical concept."""
-
-    model_config = ConfigDict(frozen=True, extra="forbid")
-
-    component: str
-    discriminator: str | None = None
-    lens_kind: LensKind = "syntactic"
-    partial_conditions: list[str] = Field(default_factory=list)
-    notes: str | None = None
-
-
-class ConceptSpec(BaseModel):
-    """Explicit logical concept override where logical structure differs from file layout."""
-
-    model_config = ConfigDict(frozen=True, extra="forbid")
-
-    schema_version: str = CURRENT_LOGICAL_VERSION
-    name: str
-    entity: str
-    description: str | None = None
-    period_representation: PeriodRepresentation | None = None
-    variants: list[VariantLens]
-    derived_attrs: list[DerivedAttr] = Field(default_factory=list)
-    layout_lenses: list[LayoutOptionLens] = Field(default_factory=list)
-
-    @model_validator(mode="after")
-    def _validate_variants(self) -> ConceptSpec:
-        if not self.variants:
-            raise ValueError(f"Concept {self.name!r} must declare at least one variant")
-        names = [v.component for v in self.variants]
-        if len(set(names)) != len(names):
-            raise ValueError(f"Concept {self.name!r} repeats a variant component in {names!r}")
-        return self
+        return self.options[option_name]
 
 
 class LogicalComponent(BaseModel):
@@ -310,7 +240,7 @@ class LogicalComponent(BaseModel):
 
     name: str
     entity: str
-    concept: str | None = None
+    variant_of: str | None = None
     logical_options: list[str] = Field(default_factory=list)
     layout_options: list[str] = Field(default_factory=list)
     directive_options: list[str] = Field(default_factory=list)
@@ -322,7 +252,7 @@ class LogicalComponent(BaseModel):
 
 
 def infer_entity(component: AnyComponent) -> str:
-    """Infer the logical entity name for a file-IDL component when not overridden."""
+    """Infer the logical entity name for a file-IDL component."""
     if component.type == "simulation":
         return "simulation"
     if component.type == "model":
@@ -344,50 +274,27 @@ def infer_entity(component: AnyComponent) -> str:
 
 
 class LogicalSpec(BaseModel):
-    """Complete logical specification (graph, roles, options, and concept overrides)."""
+    """Complete logical specification (graph, roles, and options)."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     simulation: SimulationGraph
     roles: RoleCatalog
     options: OptionCatalog
-    concepts: dict[str, ConceptSpec] = Field(default_factory=dict)
 
     @model_validator(mode="after")
     def _validate_internal_consistency(self) -> LogicalSpec:
-        seen_components: dict[str, str] = {}
-        for cname, concept in self.concepts.items():
-            if concept.entity not in self.simulation.entities:
+        for vname, vspec in self.simulation.variants.items():
+            opt_spec = self.options.options.get(vspec.option)
+            if opt_spec is None:
                 raise ValueError(
-                    f"Concept {cname!r}: entity {concept.entity!r} is not declared in "
-                    "simulation.toml"
+                    f"Variant {vname!r}: option {vspec.option!r} is not in options.toml"
                 )
-            for variant in concept.variants:
-                if variant.component in seen_components:
-                    other = seen_components[variant.component]
-                    raise ValueError(
-                        f"Component {variant.component!r} is claimed by both concepts "
-                        f"{other!r} and {cname!r}"
-                    )
-                seen_components[variant.component] = cname
-            for lens in concept.layout_lenses:
-                if lens.option not in self.options.options:
-                    raise ValueError(
-                        f"Concept {cname!r}: layout lens option {lens.option!r} is not in "
-                        "options.toml"
-                    )
-                opt_spec = self.options.options[lens.option]
-                if opt_spec.label not in ("layout", "mixed"):
-                    raise ValueError(
-                        f"Concept {cname!r}: layout lens option {lens.option!r} has label "
-                        f"{opt_spec.label!r}, expected 'layout' or 'mixed'"
-                    )
-            for derived in concept.derived_attrs:
-                if derived.option not in self.options.options:
-                    raise ValueError(
-                        f"Concept {cname!r}: derived attr option {derived.option!r} is not in "
-                        "options.toml"
-                    )
+            if opt_spec.label not in ("layout", "mixed"):
+                raise ValueError(
+                    f"Variant {vname!r}: option {vspec.option!r} has label "
+                    f"{opt_spec.label!r}, expected 'layout' or 'mixed'"
+                )
         for rname, rspec in self.roles.roles.items():
             if rspec.gate_option is not None and rspec.gate_option not in self.options.options:
                 raise ValueError(
@@ -401,17 +308,24 @@ class LogicalSpec(BaseModel):
                     )
         return self
 
-    def concept_for(self, component_name: str) -> ConceptSpec | None:
-        """Return the concept override owning ``component_name``, or None if 1:1 projected."""
-        for concept in self.concepts.values():
-            if any(v.component == component_name for v in concept.variants):
-                return concept
-        return None
+    def base_component(self, component_name: str) -> str | None:
+        """Return the base component for an alternate-encoding variant, or None."""
+        vspec = self.simulation.variants.get(component_name)
+        return vspec.base if vspec is not None else None
+
+    def variant_family(self, component_name: str) -> set[str]:
+        """Return ``component_name`` together with its base and sibling variant components."""
+        base = self.base_component(component_name) or component_name
+        family = {base}
+        for vname, vspec in self.simulation.variants.items():
+            if vspec.base == base:
+                family.add(vname)
+        return family
 
     def resolve_component(self, component: AnyComponent) -> LogicalComponent:
         """Resolve one file-IDL component into its logical description."""
-        concept = self.concept_for(component.name)
-        entity = concept.entity if concept is not None else infer_entity(component)
+        entity = infer_entity(component)
+        variant_of = self.base_component(component.name)
 
         logical_opts: list[str] = []
         layout_opts: list[str] = []
@@ -424,7 +338,7 @@ class LogicalSpec(BaseModel):
         options_block = blocks.get("options")
         if options_block is not None:
             for opt_name in options_block.fields:
-                spec = self.options.classify(opt_name, component.name)
+                spec = self.options.classify(opt_name)
                 match spec.label:
                     case "logical":
                         logical_opts.append(opt_name)
@@ -443,7 +357,7 @@ class LogicalSpec(BaseModel):
         return LogicalComponent(
             name=component.name,
             entity=entity,
-            concept=concept.name if concept is not None else None,
+            variant_of=variant_of,
             logical_options=logical_opts,
             layout_options=layout_opts,
             directive_options=directive_opts,
@@ -471,17 +385,7 @@ class LogicalSpec(BaseModel):
         with (root / "options.toml").open("rb") as f:
             options = OptionCatalog.model_validate(tomli.load(f))
 
-        concepts: dict[str, ConceptSpec] = {}
-        concepts_dir = root / "concepts"
-        if concepts_dir.is_dir():
-            for concept_path in sorted(concepts_dir.glob("*.toml")):
-                with concept_path.open("rb") as f:
-                    raw = tomli.load(f)
-                raw.setdefault("name", concept_path.stem)
-                concept = ConceptSpec.model_validate(raw)
-                concepts[concept.name] = concept
-
-        return cls(simulation=simulation, roles=roles, options=options, concepts=concepts)
+        return cls(simulation=simulation, roles=roles, options=options)
 
 
 def load_logical(path: str | PathLike[str] | None = None) -> LogicalSpec:
