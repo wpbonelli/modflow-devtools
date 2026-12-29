@@ -23,11 +23,11 @@ mvr_model(mvr_owner, m) :- exchange_model(mvr_owner, m).
 % Role membership: component implements role in roles.toml and satisfies its gate option (if any).
 plays_role(owner, p, role) :-
     package(owner, p, ptype),
-    role_impl(role, ptype, _, "", _).
+    role_impl(role, ptype, _, "", _, _).
 
 plays_role(owner, p, role) :-
     package(owner, p, ptype),
-    role_impl(role, ptype, _, gate, _),
+    role_impl(role, ptype, _, gate, _, _),
     gate != "",
     pkg_option(owner, p, gate, "true").
 
@@ -219,16 +219,50 @@ err_mvr_receiver_not_role(mvr_owner, mvr, iper, m, p) :-
 @message "MVR {mvr} period {iper}: provider id {id1} is not a valid mover_provider key of {m}.{p}"
 err_mvr_bad_provider_id(mvr_owner, mvr, iper, m, p, id1) :-
     mvr_period(mvr_owner, mvr, iper, m, p, id1, _, _, _),
+    package(m, p, ptype),
     plays_role(m, p, "mover_provider"),
+    role_impl("mover_provider", ptype, _, _, "path", _),
     !role_key(m, p, "mover_provider", id1).
+
+err_mvr_bad_provider_id(mvr_owner, mvr, iper, m, p, id1) :-
+    mvr_period(mvr_owner, mvr, iper, m, p, id1, _, _, _),
+    package(m, p, ptype),
+    plays_role(m, p, "mover_provider"),
+    role_impl("mover_provider", ptype, _, _, "bound", _),
+    id1 < 1.
+
+err_mvr_bad_provider_id(mvr_owner, mvr, iper, m, p, id1) :-
+    mvr_period(mvr_owner, mvr, iper, m, p, id1, _, _, _),
+    package(m, p, ptype),
+    plays_role(m, p, "mover_provider"),
+    role_impl("mover_provider", ptype, _, _, "bound", dim),
+    pkg_dim(m, p, dim, max_id),
+    id1 > max_id.
 
 @severity error
 @kind reference
 @message "MVR {mvr} period {iper}: receiver id {id2} is not a valid mover_receiver key of {m}.{p}"
 err_mvr_bad_receiver_id(mvr_owner, mvr, iper, m, p, id2) :-
     mvr_period(mvr_owner, mvr, iper, _, _, _, m, p, id2),
+    package(m, p, ptype),
     plays_role(m, p, "mover_receiver"),
+    role_impl("mover_receiver", ptype, _, _, "path", _),
     !role_key(m, p, "mover_receiver", id2).
+
+err_mvr_bad_receiver_id(mvr_owner, mvr, iper, m, p, id2) :-
+    mvr_period(mvr_owner, mvr, iper, _, _, _, m, p, id2),
+    package(m, p, ptype),
+    plays_role(m, p, "mover_receiver"),
+    role_impl("mover_receiver", ptype, _, _, "bound", _),
+    id2 < 1.
+
+err_mvr_bad_receiver_id(mvr_owner, mvr, iper, m, p, id2) :-
+    mvr_period(mvr_owner, mvr, iper, _, _, _, m, p, id2),
+    package(m, p, ptype),
+    plays_role(m, p, "mover_receiver"),
+    role_impl("mover_receiver", ptype, _, _, "bound", dim),
+    pkg_dim(m, p, dim, max_id),
+    id2 > max_id.
 
 @severity error
 @kind structural
@@ -311,10 +345,33 @@ err_spca_not_layer_array(tm, spc_id, fp, fm) :-
 err_spc_bad_bound(tm, spc_id, iper, bndno, fm, fp) :-
     spc(spc_id, _, tm, "utl-spc", fp, _, _),
     flow_model(tm, fm),
+    package(fm, fp, ptype),
     !apt_paired(tm, fp),
     plays_role(fm, fp, "bound"),
+    role_impl("bound", ptype, _, _, "path", _),
     spc_entry(spc_id, iper, bndno),
     !role_key(fm, fp, "bound", bndno).
+
+err_spc_bad_bound(tm, spc_id, iper, bndno, fm, fp) :-
+    spc(spc_id, _, tm, "utl-spc", fp, _, _),
+    flow_model(tm, fm),
+    package(fm, fp, ptype),
+    !apt_paired(tm, fp),
+    plays_role(fm, fp, "bound"),
+    role_impl("bound", ptype, _, _, "bound", _),
+    spc_entry(spc_id, iper, bndno),
+    bndno < 1.
+
+err_spc_bad_bound(tm, spc_id, iper, bndno, fm, fp) :-
+    spc(spc_id, _, tm, "utl-spc", fp, _, _),
+    flow_model(tm, fm),
+    package(fm, fp, ptype),
+    !apt_paired(tm, fp),
+    plays_role(fm, fp, "bound"),
+    role_impl("bound", ptype, _, _, "bound", dim),
+    pkg_dim(fm, fp, dim, max_id),
+    spc_entry(spc_id, iper, bndno),
+    bndno > max_id.
 
 @severity error
 @kind shape
@@ -388,7 +445,8 @@ err_obs_unknown_boundname(owner, target, obstype, bname) :-
 err_npf_newton_perched(m, p) :-
     package(m, p, "gwf-npf"),
     pkg_option(m, p, "perched", "true"),
-    pkg_option(m, m, "newton", "true").
+    pkg_option(m, m, "newton", "true"),
+    !pkg_option(m, p, "dev_no_newton", "true").
 
 @severity error
 @kind option_coherence
@@ -505,24 +563,8 @@ err_flow_transport_grid_mismatch(exg, fm, tm) :-
 
 
 % ============================================================================
-% 8. Structural, physical, and recursive graph constraints
+% 8. Structural and recursive graph constraints
 % ============================================================================
-
-@severity error
-@kind structural
-@message "Model {m} node {node}: cell top ({top}) must be greater than bottom ({bot})"
-err_cell_top_le_bot(m, node, top, bot) :-
-    grid_cell(m, node, top, bot, idomain),
-    idomain > 0,
-    top <= bot.
-
-@severity error
-@kind reference
-@message "Package {pkg} in model {m} period {iper}: boundary cell {node} is inactive (idomain <= 0)"
-err_bnd_inactive_cell(m, pkg, iper, node) :-
-    bnd_cell(m, pkg, iper, node),
-    grid_cell(m, node, _, _, idomain),
-    idomain <= 0.
 
 @severity error
 @kind structural

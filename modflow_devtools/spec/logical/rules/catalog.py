@@ -176,6 +176,7 @@ def build_rule_schema(
                 ("key_kind", "text"),
                 ("gate_option", "text"),
                 ("source_kind", "text"),
+                ("bound_dim", "text"),
             ],
             static_catalog=True,
             description="Cross-component role implementations from roles.toml.",
@@ -275,7 +276,7 @@ def build_rule_schema(
                 ("role", "text"),
                 ("key_id", "integer"),
             ],
-            description="Valid 1-based integer role keys exposed by a package.",
+            description="Explicit 1-based PK role IDs exposed by path-based role packages.",
         ),
         # --- Cross-component data tables ---
         _pred(
@@ -361,22 +362,6 @@ def build_rule_schema(
             description="Grid dimension summary for each model discretization.",
         ),
         _pred(
-            "grid_cell",
-            [
-                ("model", "text"),
-                ("node", "integer"),
-                ("top", "real"),
-                ("bot", "real"),
-                ("idomain", "integer"),
-            ],
-            description="Per-cell elevation and active-domain state.",
-        ),
-        _pred(
-            "bnd_cell",
-            [("model", "text"), ("pkg", "text"), ("iper", "integer"), ("node", "integer")],
-            description="List-based boundary cell references.",
-        ),
-        _pred(
             "sfr_conn",
             [
                 ("model", "text"),
@@ -410,7 +395,8 @@ def build_rule_schema(
                 if impl.path is not None
                 else (impl.kind or "")
             )
-            role_impl_rows.append((rname, comp_name, rspec.key_kind, gate, source_kind))
+            bound_dim = impl.bound or ""
+            role_impl_rows.append((rname, comp_name, rspec.key_kind, gate, source_kind, bound_dim))
 
     obs_form_rows: list[tuple[object, ...]] = []
     exchange_type_rows: list[tuple[object, ...]] = []

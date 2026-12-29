@@ -141,10 +141,6 @@ def _seed_valid_simulation(conn: sqlite3.Connection) -> None:
     conn.executemany(
         "INSERT INTO role_key VALUES (?, ?, ?, ?)",
         [
-            ("gwf1", "wel1", "mover_provider", 1),
-            ("gwf1", "wel1", "mover_provider", 2),
-            ("gwf1", "wel1", "bound", 1),
-            ("gwf1", "wel1", "bound", 2),
             ("gwf1", "lak1", "mover_receiver", 1),
             ("gwf1", "sfr1", "mover_provider", 1),
             ("gwf1", "sfr1", "mover_receiver", 1),
@@ -190,18 +186,6 @@ def _seed_valid_simulation(conn: sqlite3.Connection) -> None:
             ("gwf1", "gwf1", "gwf-nam", "head", "cellid", "1", "none", ""),
             ("gwf1", "gwf1", "gwf-nam", "flow-ja-face", "cellid", "1", "cellid", "2"),
         ],
-    )
-    conn.executemany(
-        "INSERT INTO grid_cell VALUES (?, ?, ?, ?, ?)",
-        [
-            ("gwf1", 1, 10.0, 0.0, 1),
-            ("gwf1", 2, 10.0, 0.0, 1),
-            ("gwf1", 3, 10.0, 0.0, 0),
-        ],
-    )
-    conn.executemany(
-        "INSERT INTO bnd_cell VALUES (?, ?, ?, ?)",
-        [("gwf1", "wel1", 1, 1), ("gwf1", "wel1", 1, 2)],
     )
     conn.executemany(
         "INSERT INTO sfr_conn VALUES (?, ?, ?, ?, ?)",
@@ -366,10 +350,10 @@ def test_mvr_and_modelnames_violations(
             # mvr_e on exg12 is missing modelnames
         ],
     )
+    conn.execute("INSERT INTO pkg_dim VALUES (?, ?, ?, ?)", ("gwf1", "wel1", "maxbound", 2))
     conn.executemany(
         "INSERT INTO role_key VALUES (?, ?, ?, ?)",
         [
-            ("gwf1", "wel1", "mover_provider", 1),
             ("gwf2", "lak1", "mover_receiver", 1),
         ],
     )
@@ -387,12 +371,14 @@ def test_mvr_and_modelnames_violations(
             ("exg12", "mvr_e", 1, "gwf3", "wel1", 1, "gwf2", "lak1", 1),  # invalid model
             # bad provider & receiver roles
             ("exg12", "mvr_e", 1, "gwf1", "chd1", 1, "gwf1", "wel1", 1),
+            ("exg12", "mvr_e", 1, "gwf1", "wel1", 0, "gwf2", "lak1", 1),  # bound id < 1
             ("exg12", "mvr_e", 1, "gwf1", "wel1", 99, "gwf2", "lak1", 88),  # out-of-range keys
             ("exg12", "mvr_e", 1, "gwf2", "lak1", 1, "gwf2", "lak1", 1),  # self-move
         ],
     )
 
-    fired = {v.predicate for v in evaluate_sqlite(conn, rule_program, rule_analysis)}
+    violations = evaluate_sqlite(conn, rule_program, rule_analysis)
+    fired = {v.predicate for v in violations}
     assert {
         "err_mvr_invalid_model",
         "err_mvr_unknown_package",
@@ -406,6 +392,13 @@ def test_mvr_and_modelnames_violations(
         "err_mvr_missing_modelnames",
         "err_mvr_unexpected_modelnames",
     }.issubset(fired)
+
+    bad_providers = {
+        (v.values["p"], v.values["id1"])
+        for v in violations
+        if v.predicate == "err_mvr_bad_provider_id"
+    }
+    assert bad_providers == {("wel1", 0), ("wel1", 99), ("lak1", 1)}
 
 
 def test_ssm_spc_spca_and_no_advanced_transport(
@@ -426,6 +419,7 @@ def test_ssm_spc_spca_and_no_advanced_transport(
             ("gwf1", "wel1", "gwf-wel"),
             ("gwf1", "rch1", "gwf-rcha"),
             ("gwf1", "lak1", "gwf-lak"),
+            ("gwf1", "sfr1", "gwf-sfr"),
             ("gwt1", "dis", "gwt-dis"),
             ("gwt1", "ssm1", "gwt-ssm"),
             ("gwt1", "lak1", "gwt-lkt"),  # APT paired with lak1 by default name
@@ -433,8 +427,7 @@ def test_ssm_spc_spca_and_no_advanced_transport(
     )
     conn.execute("INSERT INTO pkg_dim VALUES (?, ?, ?, ?)", ("gwf1", "wel1", "maxbound", 5))
     conn.execute("INSERT INTO pkg_aux VALUES (?, ?, ?)", ("gwf1", "wel1", "conc"))
-    conn.execute("INSERT INTO role_key VALUES (?, ?, ?, ?)", ("gwf1", "wel1", "bound", 1))
-    conn.execute("INSERT INTO role_key VALUES (?, ?, ?, ?)", ("gwf1", "lak1", "bound", 1))
+    conn.execute("INSERT INTO role_key VALUES (?, ?, ?, ?)", ("gwf1", "sfr1", "bound", 1))
 
     # Bad SSM source (unknown pkg, unknown aux) + duplicate across sources/fileinput
     conn.executemany(
@@ -450,6 +443,7 @@ def test_ssm_spc_spca_and_no_advanced_transport(
             ("gwt1", "ssm1", "wel1", "spc_wel"),  # duplicates wel1 in ssm_source
             ("gwt1", "ssm1", "rch1", "spc_rch_list"),
             ("gwt1", "ssm1", "wel1", "spca_wel"),
+            ("gwt1", "ssm1", "sfr1", "spc_sfr"),
             ("gwt1", "ssm1", "lak1", "spc_lak_ignored"),
         ],
     )
@@ -459,6 +453,7 @@ def test_ssm_spc_spca_and_no_advanced_transport(
             ("spc_wel", "ssm1", "gwt1", "utl-spc", "wel1", 0, 2),  # maxbound 2 < 5
             ("spc_rch_list", "ssm1", "gwt1", "utl-spc", "rch1", 0, 10),  # list SPC on RCHA
             ("spca_wel", "ssm1", "gwt1", "utl-spca", "wel1", 0, 10),  # array SPCA on WEL
+            ("spc_sfr", "ssm1", "gwt1", "utl-spc", "sfr1", 0, 1),  # path-based bound role
             # Paired with APT gwt-lkt -> MF6 ignores SPC, so bad bndno must NOT fire!
             ("spc_lak_ignored", "ssm1", "gwt1", "utl-spc", "lak1", 0, 1),
         ],
@@ -466,7 +461,9 @@ def test_ssm_spc_spca_and_no_advanced_transport(
     conn.executemany(
         "INSERT INTO spc_entry VALUES (?, ?, ?)",
         [
-            ("spc_wel", 1, 99),  # bad bound on wel1
+            ("spc_wel", 1, 0),  # bound id < 1 on wel1
+            ("spc_wel", 1, 99),  # bound id > maxbound on wel1
+            ("spc_sfr", 1, 2),  # missing explicit role_key on sfr1
             ("spc_lak_ignored", 1, 999),  # must NOT fire because lak1 is apt_paired
         ],
     )
@@ -483,9 +480,13 @@ def test_ssm_spc_spca_and_no_advanced_transport(
         "err_spc_maxbound_too_small",
     }.issubset(fired)
 
-    # Confirm no_advanced_transport suppressed spc_lak_ignored
-    bad_bound_spcs = {v.values["spc_id"] for v in violations if v.predicate == "err_spc_bad_bound"}
-    assert bad_bound_spcs == {"spc_wel"}
+    # Confirm no_advanced_transport suppressed spc_lak_ignored while both bound and path checks fire
+    bad_bound_spcs = {
+        (v.values["spc_id"], v.values["bndno"])
+        for v in violations
+        if v.predicate == "err_spc_bad_bound"
+    }
+    assert bad_bound_spcs == {("spc_wel", 0), ("spc_wel", 99), ("spc_sfr", 2)}
 
 
 def test_obs_dispatch_and_boundnames_violations(
@@ -552,6 +553,7 @@ def test_coherence_cooccurrence_structural_and_recursive_sfr_cycle(
         "INSERT INTO model VALUES (?, ?, ?)",
         [
             ("gwf1", "gwf-nam", "gwf-disu"),
+            ("gwf2", "gwf-nam", "gwf-dis"),
             ("gwt1", "gwt-nam", "gwt-disu"),
             ("olf1", "olf-nam", "olf-dis2d"),
         ],
@@ -568,6 +570,7 @@ def test_coherence_cooccurrence_structural_and_recursive_sfr_cycle(
             ("gwf1", "mvr1", "gwf-mvr"),
             ("gwf1", "rch1", "gwf-rcha"),  # array input on DISU
             ("gwf1", "wel1", "gwf-wel"),
+            ("gwf2", "npf2", "gwf-npf"),  # PERCHED + DEV_NO_NEWTON with model NEWTON (valid)
             ("gwt1", "lkt1", "gwt-lkt"),  # looks for flow pkg "lkt1" (missing!)
             # gwt1 missing MVT despite gwf1 having MVR; olf1 missing DFW; all missing DIS
         ],
@@ -579,6 +582,9 @@ def test_coherence_cooccurrence_structural_and_recursive_sfr_cycle(
             ("gwf1", "npf1", "perched", "true"),
             ("gwf1", "npf1", "xt3d", "true"),
             ("gwf1", "npf1", "alternative_cell_averaging", "logarithmic"),
+            ("gwf2", "gwf2", "newton", "true"),
+            ("gwf2", "npf2", "perched", "true"),
+            ("gwf2", "npf2", "dev_no_newton", "true"),
             ("gwf1", "lak1", "implicit", "true"),
             ("gwf1", "sfr1", "ats_courant", "true"),  # missing storage
             ("gwf1", "sfr1", "unit_conversion", "1.0"),
@@ -586,14 +592,6 @@ def test_coherence_cooccurrence_structural_and_recursive_sfr_cycle(
             ("gwf1", "wel1", "auxmultname", "missing_aux"),
         ],
     )
-    conn.executemany(
-        "INSERT INTO grid_cell VALUES (?, ?, ?, ?, ?)",
-        [
-            ("gwf1", 1, 5.0, 10.0, 1),  # top <= bot
-            ("gwf1", 2, 10.0, 0.0, 0),  # inactive cell
-        ],
-    )
-    conn.execute("INSERT INTO bnd_cell VALUES (?, ?, ?, ?)", ("gwf1", "wel1", 1, 2))
     # SFR directed cycle 1 -> 2 -> 3 -> 1, plus one non-reciprocal edge 3 -> 4
     conn.executemany(
         "INSERT INTO sfr_conn VALUES (?, ?, ?, ?, ?)",
@@ -623,11 +621,12 @@ def test_coherence_cooccurrence_structural_and_recursive_sfr_cycle(
         "err_lak_implicit_with_buy",
         "err_olf_missing_dfw",
         "err_array_input_disu",
-        "err_cell_top_le_bot",
-        "err_bnd_inactive_cell",
         "err_sfr_conn_not_reciprocal",
         "warn_sfr_cycle",
     }.issubset(fired)
+
+    perched_models = {v.values["m"] for v in violations if v.predicate == "err_npf_newton_perched"}
+    assert perched_models == {"gwf1"}
 
     cycle_warns = [v for v in violations if v.predicate == "warn_sfr_cycle"]
     assert all(v.severity == "warning" for v in cycle_warns)
@@ -637,7 +636,7 @@ def test_coherence_cooccurrence_structural_and_recursive_sfr_cycle(
 def test_parser_rejects_disallowed_constructs() -> None:
     # Arbitrary arithmetic expression forbidden in the Datalog subset
     with pytest.raises(RuleParseError):
-        parse_rules("p(x) :- grid_cell(m, x, top, bot, _), top + 1 > bot.")
+        parse_rules("p(x) :- pkg_dim(m, p, d, x), x + 1 > 0.")
 
     # Empty set literal forbidden
     with pytest.raises(RuleParseError):
@@ -675,7 +674,7 @@ def test_validator_catches_typos_type_errors_unsafety_and_unstratifiable_negatio
     assert any("cannot redefine base EDB predicate" in m for m in msgs)
 
     # Type mismatch across join (text vs integer)
-    msgs = issue_messages("p(x) :- model(x, _, _), grid_cell(_, x, _, _, _).")
+    msgs = issue_messages("p(x) :- model(x, _, _), pkg_dim(_, _, _, x).")
     assert any("type mismatch on variable 'x'" in m for m in msgs)
 
     # Ordering comparison on text
