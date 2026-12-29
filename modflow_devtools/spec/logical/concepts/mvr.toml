@@ -1,0 +1,16 @@
+schema_version = "2.0.0.dev0"
+name = "mvr"
+entity = "package"
+description = "Water Mover package; MODELNAMES is a layout option determined by whether the owner is an Exchange."
+period_representation = "snapshot"
+
+[[variants]]
+component = "gwf-mvr"
+discriminator = "owner is Exchange"
+lens_kind = "syntactic"
+notes = "When owned by an Exchange, MODELNAMES and mname/mname1/mname2 columns are serialized."
+
+[[layout_lenses]]
+option = "modelnames"
+lens_kind = "syntactic"
+description = "Present iff gwf-mvr is attached to an Exchange rather than a single Model."

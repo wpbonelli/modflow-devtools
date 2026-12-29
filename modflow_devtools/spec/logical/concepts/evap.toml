@@ -1,0 +1,34 @@
+schema_version = "2.0.0.dev0"
+name = "evap"
+entity = "package"
+description = "Evapotranspiration boundary; list-based (gwf-evt) and layer-array (gwf-evta) input forms share one logical concept."
+period_representation = "snapshot"
+
+[[variants]]
+component = "gwf-evt"
+lens_kind = "syntactic"
+notes = "Canonical list-based form supporting segmented ET (nseg > 1), multiple entries per column, and boundnames."
+
+[[variants]]
+component = "gwf-evta"
+discriminator = "readasarrays"
+lens_kind = "partial"
+partial_conditions = [
+    "at most one evapotranspiration entry per (row, col) or cell2d column per stress period",
+    "single linear extinction segment (nseg == 1)",
+    "boundnames option is not active",
+    "no list time-series names (uses TAS instead of TS)",
+    "grid must be layered (DIS or DISV, not DISU)",
+]
+
+[[derived_attrs]]
+name = "effective_rate"
+stage = "run"
+option = "auxmultname"
+depends_on = ["rate", "aux"]
+description = "Maximum evapotranspiration rate multiplied by the named auxiliary column at evaluation time."
+
+[[layout_lenses]]
+option = "readasarrays"
+lens_kind = "partial"
+description = "Selects layer-array encoding (gwf-evta) with optional IEVT layer index."

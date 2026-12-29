@@ -1,0 +1,49 @@
+schema_version = "2.0.0.dev0"
+name = "wel"
+entity = "package"
+description = "Well boundary; list-based (gwf-wel) and grid-array (gwf-welg) input forms share one logical concept."
+period_representation = "snapshot"
+
+[[variants]]
+component = "gwf-wel"
+lens_kind = "syntactic"
+notes = "Canonical list-based form."
+
+[[variants]]
+component = "gwf-welg"
+discriminator = "readarraygrid"
+lens_kind = "partial"
+partial_conditions = [
+    "at most one entry per grid cell per stress period",
+    "boundnames option is not active",
+    "no list time-series names",
+]
+
+[[derived_attrs]]
+name = "effective_q"
+stage = "run"
+option = "auxmultname"
+depends_on = ["q", "aux"]
+description = "Well pumping rate multiplied by the named auxiliary column at evaluation time."
+
+[[derived_attrs]]
+name = "per_well_flow_reduce"
+stage = "run"
+option = "auto_flow_reduce_auxname"
+depends_on = ["auto_flow_reduce", "aux"]
+description = "Per-well flow reduction threshold taken from the named auxiliary column."
+
+[[layout_lenses]]
+option = "readarraygrid"
+lens_kind = "partial"
+description = "Selects grid-array encoding (gwf-welg) masked by NODATA."
+
+[[layout_lenses]]
+option = "flow_reduction_length"
+lens_kind = "partial"
+stage = "edit"
+spans_components = ["gwf-dis", "gwf-disv", "gwf-disu"]
+partial_conditions = [
+    "a uniform scalar length does not re-encode to a uniform fraction when cell thickness varies",
+]
+description = "Interprets AUTO_FLOW_REDUCE as a length rather than a fraction of fixed cell thickness."

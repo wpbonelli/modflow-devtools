@@ -1,0 +1,21 @@
+schema_version = "2.0.0.dev0"
+name = "prt_prp"
+entity = "package"
+description = "Particle Release Point package with three syntactic encodings for release times and live saturation-scaled LOCAL_Z."
+period_representation = "snapshot"
+
+[[variants]]
+component = "prt-prp"
+lens_kind = "syntactic"
+
+[[derived_attrs]]
+name = "release_z"
+stage = "run"
+option = "local_z"
+depends_on = ["z", "cell_saturation"]
+description = "Particle release elevation scaled by simulated cell saturation at release time."
+
+[[layout_lenses]]
+option = "release_timesfilerecord"
+lens_kind = "syntactic"
+description = "External-file syntactic encoding of particle release times."

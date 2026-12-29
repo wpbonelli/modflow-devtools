@@ -1,0 +1,26 @@
+schema_version = "2.0.0.dev0"
+name = "dfw"
+entity = "package"
+description = "Diffusive Wave surface-water flow package (CHF 1D and OLF 2D) with constant Manning unit conversion factors."
+
+[[variants]]
+component = "chf-dfw"
+lens_kind = "syntactic"
+
+[[variants]]
+component = "olf-dfw"
+lens_kind = "syntactic"
+
+[[layout_lenses]]
+option = "length_conversion"
+lens_kind = "cross_component"
+stage = "constant"
+spans_components = ["chf-cxs"]
+description = "Constant length unit factor applied to Manning roughness coefficients."
+
+[[layout_lenses]]
+option = "time_conversion"
+lens_kind = "cross_component"
+stage = "constant"
+spans_components = ["chf-cxs"]
+description = "Constant time unit factor applied to Manning roughness coefficients."

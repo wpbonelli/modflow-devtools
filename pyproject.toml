@@ -119,7 +119,9 @@ core-metadata-version = "2.4"
 [tool.hatch.build]
 include = [
     "modflow_devtools/dfn/*.toml",
-    "modflow_devtools/registry/*"
+    "modflow_devtools/registry/*",
+    "modflow_devtools/spec/**/*.toml",
+    "modflow_devtools/spec/**/*.dl",
 ]
 
 [tool.hatch.version]

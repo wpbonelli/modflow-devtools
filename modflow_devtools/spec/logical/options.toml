@@ -1,0 +1,901 @@
+schema_version = "2.0.0.dev0"
+
+[options.adv_scheme]
+label = "logical"
+
+[options.afrcsv_filerecord]
+label = "directive"
+
+[options.alternative_cell_averaging]
+label = "logical"
+
+[options.angrot]
+label = "logical"
+
+[options.ats_courant]
+label = "logical"
+notes = "Target Courant number submitted by SFR to ATS."
+
+[options.ats_filerecord]
+label = "logical"
+attributes = [
+    "binding",
+]
+
+[options.ats_outer_maximum_fraction]
+label = "logical"
+
+[options.ats_percel]
+label = "logical"
+
+[options.auto_flow_reduce]
+label = "logical"
+
+[options.auto_flow_reduce_auxname]
+label = "logical"
+attributes = [
+    "schema",
+]
+stage = "run"
+notes = "Aux column supplying per-well AUTO_FLOW_REDUCE value."
+
+[options.auxdepthname]
+label = "logical"
+attributes = [
+    "schema",
+]
+stage = "run"
+notes = "Unlike AUXMULTNAME, gives an aux column a new physical role (drain scaling depth)."
+
+[options.auxiliary]
+label = "logical"
+attributes = [
+    "schema",
+]
+
+[options.auxmultname]
+label = "logical"
+attributes = [
+    "schema",
+]
+stage = "run"
+notes = "Was the closest call (layout). Relabelled by the derivation axis: bound = value × aux is evaluated at every use against the current aux value, which may be a TS, so the rule itself is model content (dynamic derivation). Same structure as AUXDEPTHNAME. Snapshot re-encoding (multiply in) is still possible but loses the rule."
+
+[options.beta]
+label = "logical"
+
+[options.boundnames]
+label = "logical"
+attributes = [
+    "schema",
+]
+
+[options.budget_filerecord]
+label = "directive"
+
+[options.budgetcsv_filerecord]
+label = "directive"
+
+[options.cell_averaging]
+label = "logical"
+
+[options.cell_fraction]
+label = "layout"
+stage = "edit"
+notes = "Interbed THICK given as fraction of cell thickness (static)."
+
+[options.central_in_space]
+label = "logical"
+
+[options.chunk_face]
+label = "directive"
+
+[options.chunk_time]
+label = "directive"
+
+[options.chunk_x]
+label = "directive"
+
+[options.chunk_y]
+label = "directive"
+
+[options.chunk_z]
+label = "directive"
+
+[options.cim_filerecord]
+label = "directive"
+
+[options.cimprintrecord]
+label = "directive"
+
+[options.cnd_xt3d_off]
+label = "logical"
+
+[options.cnd_xt3d_rhs]
+label = "logical"
+
+[options.compaction_coarse_filerecord]
+label = "directive"
+
+[options.compaction_elastic_filerecord]
+label = "directive"
+
+[options.compaction_filerecord]
+label = "directive"
+
+[options.compaction_inelastic_filerecord]
+label = "directive"
+
+[options.compaction_interbed_filerecord]
+label = "directive"
+
+[options.complexity]
+label = "layout"
+stage = "constant"
+notes = "IMS/PTS: a preset that expands to solver parameter defaults. Expanding it is lossless. The parameters themselves are logical."
+
+[options.compression_indices]
+label = "layout"
+stage = "edit"
+notes = "CR/CC vs SSE/SSI. MF6 converts SS to CR at init using void ratio and initial effective stress: computed lens. Check behaviour under HEAD_BASED before relying."
+
+[options.concentration_filerecord]
+label = "directive"
+
+[options.concentrationprintrecord]
+label = "directive"
+
+[options.continue]
+label = "directive"
+
+[options.coordinate_check_method]
+label = "directive"
+
+[options.crs]
+label = "logical"
+
+[options.crs_wkt]
+label = "logical"
+notes = "Descriptive WKT2 coordinate reference system metadata."
+
+[options.csv_inner_output_filerecord]
+label = "directive"
+
+[options.csv_outer_output_filerecord]
+label = "directive"
+
+[options.csv_output_filerecord]
+label = "directive"
+
+[options.cvoptions]
+label = "logical"
+
+[options.deflate]
+label = "directive"
+
+[options.denseref]
+label = "logical"
+
+[options.density_filerecord]
+label = "directive"
+
+[options.density_water]
+label = "logical"
+
+[options.dependent_variable_scaling]
+label = "logical"
+
+[options.dev_cubic_scaling]
+label = "logical"
+
+[options.dev_cycle_detection_window]
+label = "logical"
+
+[options.dev_dump_event_trace]
+label = "directive"
+
+[options.dev_efh_formulation]
+label = "logical"
+
+[options.dev_exit_solve_method]
+label = "logical"
+
+[options.dev_force_legacy]
+label = "logical"
+notes = "Development solver formulation toggle for LAK."
+
+[options.dev_force_legacy_lake]
+label = "logical"
+notes = "Development per-lake solver formulation toggle for LAK."
+
+[options.dev_forceternary]
+label = "logical"
+
+[options.dev_groundwater_head_conductance]
+label = "logical"
+notes = "Development horizontal conductance formulation for LAK."
+
+[options.dev_interfacemodel_on]
+label = "logical"
+
+[options.dev_log_mpi]
+label = "directive"
+
+[options.dev_maximum_outlet_depth]
+label = "logical"
+notes = "Development outlet flow depth limit for LAK."
+
+[options.dev_no_check]
+label = "directive"
+notes = "Disables SFR input geometry and parameter checks."
+
+[options.dev_no_final_check]
+label = "logical"
+notes = "Disables final convergence check for advanced packages."
+
+[options.dev_no_newton]
+label = "logical"
+
+[options.dev_nonexpanding_matrix]
+label = "logical"
+notes = "Development matrix assembly formulation for APT packages."
+
+[options.dev_oldstorageformulation]
+label = "logical"
+
+[options.dev_omega]
+label = "logical"
+
+[options.dev_original_specific_storage]
+label = "logical"
+
+[options.dev_peaceman_effective_radius]
+label = "logical"
+notes = "Development Peaceman effective radius formulation for MAW."
+
+[options.dev_ptc]
+label = "logical"
+notes = "Development solver toggle activating PTC."
+
+[options.dev_ptc_del0]
+label = "logical"
+notes = "Development initial PTC value."
+
+[options.dev_ptc_exponent]
+label = "logical"
+notes = "Development PTC reduction exponent."
+
+[options.dev_ptc_option]
+label = "logical"
+notes = "Development PTC norm formulation."
+
+[options.dev_ptc_output_filerecord]
+label = "directive"
+notes = "Development PTC diagnostic output file."
+
+[options.dev_storage_weight]
+label = "logical"
+
+[options.dev_swr_conductance]
+label = "logical"
+
+[options.digits]
+label = "directive"
+
+[options.disable_storage_change_integration]
+label = "logical"
+
+[options.drape]
+label = "logical"
+
+[options.dry_tracking_method]
+label = "logical"
+
+[options.dsp_xt3d_off]
+label = "logical"
+
+[options.dsp_xt3d_rhs]
+label = "logical"
+
+[options.effective_stress_lag]
+label = "logical"
+
+[options.elastic_inelastic_smoothing]
+label = "logical"
+notes = "Smooths CSUB delay interbed storage transition."
+
+[options.exit_solve_tolerance]
+label = "logical"
+
+[options.explicit]
+label = "logical"
+
+[options.export_array_ascii]
+label = "directive"
+
+[options.export_array_netcdf]
+label = "directive"
+
+[options.extend_tracking]
+label = "logical"
+
+[options.first_order_decay]
+label = "logical"
+attributes = [
+    "schema",
+]
+
+[options.fixed_cell]
+label = "logical"
+
+[options.fixed_conductance]
+label = "logical"
+
+[options.flow_correction]
+label = "logical"
+
+[options.flow_imbalance_correction]
+label = "logical"
+
+[options.flow_package_auxiliary_name]
+label = "logical"
+attributes = [
+    "binding",
+    "schema",
+]
+
+[options.flow_package_name]
+label = "logical"
+attributes = [
+    "binding",
+]
+
+[options.flow_reduction_length]
+label = "layout"
+stage = "edit"
+notes = "AUTO_FLOW_REDUCE given as length instead of fraction of (static) cell thickness. Per-cell lens: one length ≠ one fraction across cells, so a uniform scalar may not re-encode to a scalar. Partial lens."
+
+[options.flowing_wells]
+label = "logical"
+
+[options.gammaw]
+label = "logical"
+
+[options.gnc_filerecord]
+label = "logical"
+attributes = [
+    "binding",
+]
+
+[options.grb_filerecord]
+label = "directive"
+
+[options.gwfmodelname1]
+label = "logical"
+attributes = [
+    "binding",
+]
+
+[options.gwfmodelname2]
+label = "logical"
+attributes = [
+    "binding",
+]
+
+[options.head_based]
+label = "mixed"
+stage = "edit"
+notes = "Formulation switch (lhead_based: logical) that also sets IPCH, i.e. preconsolidation given as head (the encoding INITIAL_PRECONSOLIDATION_HEAD selects). Two concepts on one keyword; the encoding part cannot be chosen separately."
+
+[options.head_filerecord]
+label = "directive"
+
+[options.headprintrecord]
+label = "directive"
+
+[options.heat_capacity_water]
+label = "logical"
+
+[options.hhformulation_rhs]
+label = "logical"
+
+[options.highest_cell_saturation]
+label = "logical"
+
+[options.highest_saturated]
+label = "logical"
+
+[options.hpc_filerecord]
+label = "directive"
+attributes = [
+    "binding",
+]
+
+[options.implicit]
+label = "logical"
+notes = "Activates implicit matrix formulation for LAK."
+
+[options.initial_preconsolidation_head]
+label = "layout"
+stage = "edit"
+notes = "PCS given as head, not stress. Computed lens (geostatic stress)."
+
+[options.istopzone]
+label = "logical"
+
+[options.k22overk]
+label = "layout"
+stage = "edit"
+notes = "K22/K33 given as ratio to K. Applied at load (npf:1957,1987) and to TVK values against the then-current K11 (tvk:239-250). Lens spans NPF+TVK; needs TVK schedule."
+
+[options.k33overk]
+label = "layout"
+stage = "edit"
+notes = "K22/K33 given as ratio to K. Applied at load (npf:1957,1987) and to TVK values against the then-current K11 (tvk:239-250). Lens spans NPF+TVK; needs TVK schedule."
+
+[options.latent_heat_vaporization]
+label = "logical"
+
+[options.length_conversion]
+label = "layout"
+stage = "constant"
+notes = "Constant factor in Manning's eq. (unitconv=L^(1/3)*T). Re-encode n'=n/unitconv. Lens spans DFW+CXS."
+
+[options.length_units]
+label = "logical"
+
+[options.linear_gwet]
+label = "logical"
+
+[options.list]
+label = "directive"
+
+[options.local_z]
+label = "logical"
+stage = "run"
+notes = "Looks like a coordinate encoding, but scales by simulated saturation at release time (gwfsat), so it is a statement about the model, not a static lens."
+
+[options.maxerrors]
+label = "directive"
+
+[options.maximum_depth_change]
+label = "logical"
+
+[options.maximum_iterations]
+label = "logical"
+
+[options.maximum_picard_iterations]
+label = "logical"
+
+[options.maximum_stage_change]
+label = "logical"
+
+[options.memory_print_option]
+label = "directive"
+
+[options.mfrcsv_filerecord]
+label = "directive"
+
+[options.modelnames]
+label = "layout"
+notes = "MVR: package references written model-qualified. Reference encoding only."
+
+[options.modflow6_attr_off]
+label = "directive"
+
+[options.mover]
+label = "logical"
+attributes = [
+    "binding",
+]
+
+[options.mve_filerecord]
+label = "logical"
+attributes = [
+    "binding",
+]
+
+[options.mvr_filerecord]
+label = "logical"
+attributes = [
+    "binding",
+]
+
+[options.mvt_filerecord]
+label = "logical"
+attributes = [
+    "binding",
+]
+
+[options.nc_filerecord]
+label = "layout"
+notes = "Names the NetCDF file that NETCDF-tagged arrays are read from. Where data lives, not what it is."
+
+[options.nc_mesh2d_filerecord]
+label = "directive"
+
+[options.nc_structured_filerecord]
+label = "directive"
+
+[options.ncf_filerecord]
+label = "directive"
+attributes = [
+    "binding",
+]
+
+[options.ndelaycells]
+label = "logical"
+
+[options.newton]
+label = "logical"
+
+[options.newtonoptions]
+label = "logical"
+
+[options.no_ptcrecord]
+label = "logical"
+
+[options.no_well_storage]
+label = "logical"
+
+[options.nocheck]
+label = "directive"
+
+[options.nogrb]
+label = "directive"
+
+[options.non_vertical_wells]
+label = "logical"
+attributes = [
+    "schema",
+]
+notes = "Activates slanted MAW wells and enables the ANGLEDATA block."
+
+[options.obs_filerecord]
+label = "directive"
+attributes = [
+    "binding",
+]
+
+[options.package_convergence_filerecord]
+label = "directive"
+
+[options.partial_penetration]
+label = "logical"
+notes = "Adds Yildiz-Cinar partial penetration loss for MAW."
+
+[options.perched]
+label = "logical"
+
+[options.print_concentration]
+label = "directive"
+
+[options.print_flows]
+label = "directive"
+
+[options.print_head]
+label = "directive"
+
+[options.print_input]
+label = "directive"
+
+[options.print_option]
+label = "directive"
+
+[options.print_stage]
+label = "directive"
+
+[options.print_table]
+label = "directive"
+
+[options.print_temperature]
+label = "directive"
+
+[options.profile_option]
+label = "directive"
+
+[options.qoutflow_filerecord]
+label = "directive"
+
+[options.qoutflowprintrecord]
+label = "directive"
+
+[options.readarraygrid]
+label = "layout"
+notes = "Grid-array encoding of a stress list (CHDG etc.). Partial lens like READASARRAYS."
+
+[options.readasarrays]
+label = "layout"
+notes = "Runtime memory of RCH/RCHA converges. Partial lens: list→array fails for >1 entry per column; array form has no boundnames."
+
+[options.release_time_frequency]
+label = "logical"
+
+[options.release_time_tolerance]
+label = "logical"
+
+[options.release_timesfilerecord]
+label = "layout"
+notes = "External file for the release-times values."
+
+[options.release_timesrecord]
+label = "logical"
+
+[options.rewet_record]
+label = "logical"
+
+[options.save_flows]
+label = "directive"
+
+[options.save_saturation]
+label = "directive"
+
+[options.save_specific_discharge]
+label = "directive"
+
+[options.save_velocity]
+label = "directive"
+
+[options.scheme]
+label = "logical"
+
+[options.scratch_buffer]
+label = "directive"
+notes = "Stages PRT track events in a scratch file instead of memory."
+
+[options.shuffle]
+label = "directive"
+
+[options.shutdown_kappa]
+label = "logical"
+
+[options.shutdown_theta]
+label = "logical"
+
+[options.simulate_et]
+label = "logical"
+
+[options.simulate_gwseep]
+label = "logical"
+
+[options.sorbate_filerecord]
+label = "directive"
+
+[options.sorption]
+label = "logical"
+attributes = [
+    "schema",
+]
+
+[options.specified_initial_delay_head]
+label = "layout"
+stage = "edit"
+notes = "Absolute vs offset-from-initial-state. Computed lens: needs initial effective stress (from STRT, TOP/BOT, geostatic) to re-encode."
+
+[options.specified_initial_interbed_state]
+label = "layout"
+stage = "edit"
+notes = "Absolute vs offset-from-initial-state. Computed lens: needs initial effective stress (from STRT, TOP/BOT, geostatic) to re-encode."
+
+[options.specified_initial_preconsolidation_stress]
+label = "layout"
+stage = "edit"
+notes = "Absolute vs offset-from-initial-state. Computed lens: needs initial effective stress (from STRT, TOP/BOT, geostatic) to re-encode."
+
+[options.square_gwet]
+label = "logical"
+
+[options.ss_confined_only]
+label = "logical"
+
+[options.stage_filerecord]
+label = "directive"
+
+[options.start_date_time]
+label = "logical"
+
+[options.stop_at_weak_sink]
+label = "logical"
+
+[options.stoptime]
+label = "logical"
+
+[options.stoptraveltime]
+label = "logical"
+
+[options.storage]
+label = "logical"
+
+[options.storagecoefficient]
+label = "layout"
+stage = "edit"
+notes = "SS given as S; thickness=1 instead of top-bot (static). Lens spans STO+TVS. Runtime memory holds the undecoded value: decoding is lazy."
+
+[options.straincg_filerecord]
+label = "directive"
+
+[options.strainib_filerecord]
+label = "directive"
+
+[options.strict_effective_stress]
+label = "logical"
+notes = "Terminates on negative effective stress instead of regularizing."
+
+[options.surf_rate_specified]
+label = "logical"
+attributes = [
+    "schema",
+]
+
+[options.surfdep]
+label = "logical"
+
+[options.tas_filerecord]
+label = "logical"
+attributes = [
+    "binding",
+]
+stage = "run"
+notes = "Not layout: TS/TAS interpolate within a period, which period data cannot express without changing TDIS."
+
+[options.temperature_filerecord]
+label = "directive"
+
+[options.temperature_species_name]
+label = "logical"
+attributes = [
+    "schema",
+]
+
+[options.temperatureprintrecord]
+label = "directive"
+
+[options.thermal_a2]
+label = "logical"
+
+[options.thermal_a3]
+label = "logical"
+
+[options.thermal_a4]
+label = "logical"
+
+[options.thermal_formulation]
+label = "logical"
+
+[options.thickstrt]
+label = "logical"
+stage = "edit"
+notes = "Thickness from STRT-BOT: not re-encodable by editing TOP, which has other uses."
+
+[options.time_conversion]
+label = "layout"
+stage = "constant"
+notes = "Constant factor in Manning's eq. (unitconv=L^(1/3)*T). Re-encode n'=n/unitconv. Lens spans DFW+CXS."
+
+[options.time_units]
+label = "logical"
+
+[options.track_dropped]
+label = "directive"
+
+[options.track_exit]
+label = "directive"
+
+[options.track_filerecord]
+label = "directive"
+
+[options.track_release]
+label = "directive"
+
+[options.track_subfeature_exit]
+label = "directive"
+
+[options.track_terminate]
+label = "directive"
+
+[options.track_timesfilerecord]
+label = "layout"
+notes = "External file for the tracking-times values. The option is layout; the values are output directives."
+
+[options.track_timesrecord]
+label = "directive"
+
+[options.track_timestep]
+label = "directive"
+
+[options.track_usertime]
+label = "directive"
+
+[options.track_weaksink]
+label = "directive"
+
+[options.trackcsv_filerecord]
+label = "directive"
+
+[options.ts_filerecord]
+label = "logical"
+attributes = [
+    "binding",
+]
+stage = "run"
+notes = "Not layout: TS/TAS interpolate within a period, which period data cannot express without changing TDIS."
+
+[options.tvk_filerecord]
+label = "logical"
+attributes = [
+    "binding",
+]
+
+[options.tvs_filerecord]
+label = "logical"
+attributes = [
+    "binding",
+]
+
+[options.unit_conversion]
+label = "layout"
+stage = "constant"
+notes = "SFR: same constant Manning factor as DFW length/time_conversion."
+
+[options.unsat_etae]
+label = "logical"
+
+[options.unsat_etwc]
+label = "logical"
+
+[options.update_material_properties]
+label = "logical"
+
+[options.vertical_offset_tolerance]
+label = "directive"
+
+[options.viscosity_filerecord]
+label = "directive"
+
+[options.viscref]
+label = "logical"
+
+[options.wc_filerecord]
+label = "directive"
+
+[options.wkt]
+label = "logical"
+
+[options.xorigin]
+label = "logical"
+
+[options.xt3d]
+label = "logical"
+
+[options.xt3d_off]
+label = "logical"
+
+[options.xt3d_rhs]
+label = "logical"
+
+[options.xt3doptions]
+label = "logical"
+
+[options.yorigin]
+label = "logical"
+
+[options.zdisplacement_filerecord]
+label = "directive"
+
+[options.zero_order_decay]
+label = "logical"
+attributes = [
+    "schema",
+]
+
+[options.zero_order_decay_solid]
+label = "logical"
+attributes = [
+    "schema",
+]
+
+[options.zero_order_decay_water]
+label = "logical"
+attributes = [
+    "schema",
+]

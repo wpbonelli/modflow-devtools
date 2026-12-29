@@ -1,0 +1,32 @@
+schema_version = "2.0.0.dev0"
+name = "riv"
+entity = "package"
+description = "River boundary; list-based (gwf-riv) and grid-array (gwf-rivg) input forms share one logical concept."
+period_representation = "snapshot"
+
+[[variants]]
+component = "gwf-riv"
+lens_kind = "syntactic"
+notes = "Canonical list-based form."
+
+[[variants]]
+component = "gwf-rivg"
+discriminator = "readarraygrid"
+lens_kind = "partial"
+partial_conditions = [
+    "at most one entry per grid cell per stress period",
+    "boundnames option is not active",
+    "no list time-series names",
+]
+
+[[derived_attrs]]
+name = "effective_cond"
+stage = "run"
+option = "auxmultname"
+depends_on = ["cond", "aux"]
+description = "Riverbed conductance multiplied by the named auxiliary column at evaluation time."
+
+[[layout_lenses]]
+option = "readarraygrid"
+lens_kind = "partial"
+description = "Selects grid-array encoding (gwf-rivg) masked by NODATA."

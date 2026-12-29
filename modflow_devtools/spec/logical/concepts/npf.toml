@@ -1,0 +1,29 @@
+schema_version = "2.0.0.dev0"
+name = "npf"
+entity = "package"
+description = "Node Property Flow package with static hydraulic conductivity ratio encodings spanning NPF and TVK."
+
+[[variants]]
+component = "gwf-npf"
+lens_kind = "syntactic"
+
+[[derived_attrs]]
+name = "thickstrt_thickness"
+stage = "edit"
+option = "thickstrt"
+depends_on = ["icelltype", "ic.strt", "dis.botm"]
+description = "Confined-like transmissivity thickness derived from starting head when THICKSTRT is active."
+
+[[layout_lenses]]
+option = "k22overk"
+lens_kind = "cross_component"
+stage = "edit"
+spans_components = ["utl-tvk"]
+description = "Encodes k22 as a ratio k22/k11 at load time and for each TVK update."
+
+[[layout_lenses]]
+option = "k33overk"
+lens_kind = "cross_component"
+stage = "edit"
+spans_components = ["utl-tvk"]
+description = "Encodes k33 as a ratio k33/k11 at load time and for each TVK update."

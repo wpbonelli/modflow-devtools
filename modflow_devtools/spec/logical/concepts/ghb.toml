@@ -1,0 +1,32 @@
+schema_version = "2.0.0.dev0"
+name = "ghb"
+entity = "package"
+description = "General-head boundary; list-based (gwf-ghb) and grid-array (gwf-ghbg) input forms share one logical concept."
+period_representation = "snapshot"
+
+[[variants]]
+component = "gwf-ghb"
+lens_kind = "syntactic"
+notes = "Canonical list-based form."
+
+[[variants]]
+component = "gwf-ghbg"
+discriminator = "readarraygrid"
+lens_kind = "partial"
+partial_conditions = [
+    "at most one entry per grid cell per stress period",
+    "boundnames option is not active",
+    "no list time-series names",
+]
+
+[[derived_attrs]]
+name = "effective_cond"
+stage = "run"
+option = "auxmultname"
+depends_on = ["cond", "aux"]
+description = "Boundary conductance multiplied by the named auxiliary column at evaluation time."
+
+[[layout_lenses]]
+option = "readarraygrid"
+lens_kind = "partial"
+description = "Selects grid-array encoding (gwf-ghbg) masked by NODATA."
