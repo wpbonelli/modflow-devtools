@@ -54,6 +54,11 @@ from modflow_devtools.spec.logical import (
     validate_constraints,
     validate_logical,
 )
+from modflow_devtools.spec.registry import (
+    LocalSpecRegistry,
+    RemoteSpecRegistry,
+    SpecRegistry,
+)
 
 __all__ = [
     "CURRENT_FILE_SPEC_VERSION",
@@ -64,6 +69,7 @@ __all__ = [
     "DerivationStage",
     "EntityKey",
     "EntitySpec",
+    "LocalSpecRegistry",
     "LogicalComponent",
     "LogicalSpec",
     "MemoryArray",
@@ -77,6 +83,7 @@ __all__ = [
     "OptionLabel",
     "OptionSpec",
     "PeriodPersistence",
+    "RemoteSpecRegistry",
     "RoleCatalog",
     "RoleImpl",
     "RoleKeyKind",
@@ -86,6 +93,7 @@ __all__ = [
     "RuntimeDim",
     "Severity",
     "SimulationGraph",
+    "SpecRegistry",
     "ValidationIssue",
     "VariantSpec",
     "ViewDiagnostic",

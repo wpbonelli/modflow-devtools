@@ -46,6 +46,7 @@ The specification separates MODFLOW 6 metadata into a logical specification and 
 
 ```text
 modflow_devtools/spec/
+├── registry.py               # Local and remote spec registries (split or legacy DFN bridge)
 ├── logical/
 │   ├── simulation.toml       # Top-level entity graph, model metadata, and variants
 │   ├── roles.toml            # Cross-component role interfaces and implementations
@@ -71,7 +72,7 @@ Each specification (`logical/`, `formats/mf6_files/`, `formats/mf6_memory/`) tra
 
 `modflow_devtools/spec/logical/` describes the encoding-free domain model and invariants of a MODFLOW 6 simulation. Rather than duplicating per-component field definitions, the logical specification defines the simulation-level entity graph and variant pairs, cross-component roles, the canonical option catalog, and relational constraints in `constraints.sql`. Components project directly from `formats/mf6_files/`, filtered by option labels.
 
-Load the logical specification with `modflow_devtools.spec.load_logical()` and initialize a constraint database with `modflow_devtools.spec.create_constraint_db(logical, file_specs)`.
+Load specs through `LocalSpecRegistry(path)` or `RemoteSpecRegistry(release_id)` (`registry.logical()`, `registry.files()`, `registry.memory()`), which read native split directories directly and convert legacy `dfns` corpora on load. Load the bundled logical specification directly with `modflow_devtools.spec.load_logical()` and initialize a constraint database with `modflow_devtools.spec.create_constraint_db(logical, file_specs)`.
 
 ### Simulation graph
 
