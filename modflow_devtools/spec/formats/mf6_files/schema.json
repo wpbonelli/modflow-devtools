@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://raw.githubusercontent.com/MODFLOW-ORG/modflow-devtools/main/modflow_devtools/spec/formats/mf6_files/schema.json",
-  "title": "MODFLOW 6 input-file encoding IDL (Layer 3a)",
-  "description": "Lean per-file encoding schema for MODFLOW 6 component input files (Layer 3a of the layered specification).",
+  "title": "MODFLOW 6 input-file encoding IDL",
+  "description": "Lean per-file encoding schema for MODFLOW 6 component input files.",
   "$defs": {
     "Array": {
       "additionalProperties": false,
@@ -775,7 +775,7 @@
     },
     "ForeignKey": {
       "additionalProperties": false,
-      "description": "Strictly local foreign key within the same component file.\n\nSupports either:\n- ``path`` (``\"block.field\"``) with an optional local ``scope`` sibling column;\n- ``bound`` (``\"<=dim\"``), for positional 1-based indices bounded by a visible dimension.\n\nCross-component references, role key sets, and named rules belong in Layer 1\nand Layer 2, not in the file-format IDL.",
+      "description": "Strictly local foreign key within the same component file.\n\nSupports either:\n- ``path`` (``\"block.field\"``) with an optional local ``scope`` sibling column;\n- ``bound`` (``\"<=dim\"``), for positional 1-based indices bounded by a visible dimension.\n\nCross-component references, role key sets, and named rules belong in the\nlogical specification and constraints, not in the file-format IDL.",
       "properties": {
         "path": {
           "anyOf": [
@@ -1261,7 +1261,7 @@
     },
     "Model": {
       "additionalProperties": false,
-      "description": "Model name-file specification (logical metadata lives in Layer 1).",
+      "description": "Model name-file specification (logical metadata lives in ``logical/``).",
       "properties": {
         "schema_version": {
           "anyOf": [

@@ -1,4 +1,4 @@
-"""Convert legacy ``modflow_devtools.dfns`` v2.0.0.dev3 specs into Layer 3a ``Mf6FileSpecs``."""
+"""Convert legacy ``modflow_devtools.dfns`` v2.0.0.dev3 specs into ``Mf6FileSpecs``."""
 
 from __future__ import annotations
 
@@ -205,7 +205,7 @@ def _convert_header(
 
 
 def convert_component(component: LegacyComponent) -> files.Component:
-    """Convert one legacy ``modflow_devtools.dfns`` component into Layer 3a."""
+    """Convert one legacy ``modflow_devtools.dfns`` component into ``Mf6FileSpecs`` form."""
     options_block = (component.blocks or {}).get("options")
     option_names = set(options_block.fields) if options_block is not None else set()
 

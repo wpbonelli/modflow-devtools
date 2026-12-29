@@ -1,12 +1,11 @@
-"""Static type-checking, safety, and stratification validator for Layer 2 Datalog rules."""
+"""Static type-checking, safety, and stratification validator for Datalog constraint rules."""
 
 from __future__ import annotations
 
 import string
 from dataclasses import dataclass
 
-from modflow_devtools.spec.logical.validate import ValidationIssue
-from modflow_devtools.spec.rules.ast import (
+from modflow_devtools.spec.logical.rules.ast import (
     Atom,
     ColType,
     Comparison,
@@ -17,7 +16,8 @@ from modflow_devtools.spec.rules.ast import (
     Term,
     Var,
 )
-from modflow_devtools.spec.rules.catalog import ColumnSchema, PredicateSchema, RuleSchema
+from modflow_devtools.spec.logical.rules.catalog import ColumnSchema, PredicateSchema, RuleSchema
+from modflow_devtools.spec.logical.validate import ValidationIssue
 
 _NUMERIC_TYPES: frozenset[ColType] = frozenset({"integer", "real"})
 _FORMATTER = string.Formatter()
@@ -25,7 +25,7 @@ _FORMATTER = string.Formatter()
 
 @dataclass(frozen=True, slots=True)
 class RuleAnalysis:
-    """Result of statically validating and analyzing a Layer 2 ``RuleProgram``."""
+    """Result of statically validating and analyzing a ``RuleProgram``."""
 
     issues: list[ValidationIssue]
     idb_schemas: dict[str, PredicateSchema]
@@ -594,7 +594,5 @@ def check_rules_strict(program: RuleProgram, schema: RuleSchema) -> RuleAnalysis
     analysis = analyze_rules(program, schema)
     if analysis.issues:
         details = "\n".join(f"  - {issue}" for issue in analysis.issues)
-        raise ValueError(
-            f"Layer 2 rule validation failed with {len(analysis.issues)} issue(s):\n{details}"
-        )
+        raise ValueError(f"Rule validation failed with {len(analysis.issues)} issue(s):\n{details}")
     return analysis

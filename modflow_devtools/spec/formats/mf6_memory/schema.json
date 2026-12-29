@@ -361,7 +361,7 @@
     },
     "RuntimeDim": {
       "additionalProperties": false,
-      "description": "Named dimension established by MODFLOW 6 at runtime.\n\nValid only in runtime memory array shapes, never in Layer 3a input-file\nshapes. ``set_in`` names the simulation hook in which the dimension is first\nestablished (e.g., ``\"ar\"`` at grid allocation, ``\"rp\"`` each stress period).",
+      "description": "Named dimension established by MODFLOW 6 at runtime.\n\nValid only in runtime memory array shapes, never in input-file\nshapes. ``set_in`` names the simulation hook in which the dimension is first\nestablished (e.g., ``\"ar\"`` at grid allocation, ``\"rp\"`` each stress period).",
       "properties": {
         "set_in": {
           "enum": [

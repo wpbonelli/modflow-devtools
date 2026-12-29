@@ -1,4 +1,4 @@
-"""Layer 3b (MODFLOW 6 runtime Memory Manager / BMI IDL) of the MODFLOW 6 specification."""
+"""MODFLOW 6 runtime Memory Manager / BMI IDL (``formats/mf6_memory/``)."""
 
 from modflow_devtools.spec.formats.mf6_memory.convert import (
     ENCODING_FLAGS,

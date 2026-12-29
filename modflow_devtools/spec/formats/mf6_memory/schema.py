@@ -1,8 +1,8 @@
-"""Runtime Memory Manager / BMI encoding IDL for MODFLOW 6 (Layer 3b).
+"""Runtime Memory Manager / BMI encoding IDL for MODFLOW 6.
 
 Each MODFLOW 6 component with runtime Memory Manager variables is described by a
 separate ``MemoryComponentSpec`` file (``formats/mf6_memory/<component>.toml``),
-decoupled from input-file wire syntax in Layer 3a (``formats/mf6_files/``).
+decoupled from input-file wire syntax in ``formats/mf6_files/``.
 """
 
 from __future__ import annotations
@@ -62,7 +62,7 @@ def _to_toml_safe(value: Any) -> Any:
 class RuntimeDim(BaseModel):
     """Named dimension established by MODFLOW 6 at runtime.
 
-    Valid only in runtime memory array shapes, never in Layer 3a input-file
+    Valid only in runtime memory array shapes, never in input-file
     shapes. ``set_in`` names the simulation hook in which the dimension is first
     established (e.g., ``"ar"`` at grid allocation, ``"rp"`` each stress period).
     """
@@ -238,7 +238,7 @@ class MemoryComponentSpec(BaseModel):
 
 
 class Mf6MemorySpecs(BaseModel):
-    """Complete set of Layer 3b MODFLOW 6 runtime memory specifications."""
+    """Complete set of MODFLOW 6 runtime memory specifications."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -316,7 +316,7 @@ class Mf6MemorySpecs(BaseModel):
 
     @classmethod
     def load(cls, path: str | PathLike[str]) -> Mf6MemorySpecs:
-        """Load Layer 3b TOML or JSON component memory files from ``path``."""
+        """Load TOML or JSON component memory files from ``path``."""
         root = Path(path).expanduser().resolve()
         toml_paths = sorted(root.glob("*.toml"))
         json_paths = sorted(p for p in root.glob("*.json") if p.name != "schema.json")
@@ -346,5 +346,5 @@ class Mf6MemorySpecs(BaseModel):
 
 
 def component_json_schema() -> dict[str, Any]:
-    """Generate the JSON Schema for a Layer 3b ``MemoryComponentSpec``."""
+    """Generate the JSON Schema for a ``MemoryComponentSpec``."""
     return TypeAdapter(MemoryComponentSpec).json_schema()

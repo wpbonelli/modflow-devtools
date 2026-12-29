@@ -1,4 +1,4 @@
-"""AST types for Layer 2 (relational Datalog constraint language)."""
+"""AST types for the relational Datalog constraint language."""
 
 from __future__ import annotations
 
@@ -136,7 +136,7 @@ class Rule:
 
 @dataclass(frozen=True, slots=True)
 class RuleProgram:
-    """A parsed collection of Layer 2 Datalog rules."""
+    """A parsed collection of Datalog constraint rules."""
 
     rules: tuple[Rule, ...]
     source: str | None = None

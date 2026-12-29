@@ -1,4 +1,4 @@
-"""Tests for Layer 3b (``formats/mf6_memory/``) runtime memory IDL and cross-layer checks."""
+"""Tests for the runtime memory IDL (``formats/mf6_memory/``) and validation."""
 
 from __future__ import annotations
 
@@ -57,7 +57,7 @@ def memory_specs(
     return convert_memory_dfns(legacy_dfns, file_specs, logical_spec)
 
 
-def test_convert_full_corpus_and_validate_cross_layer(
+def test_convert_full_corpus_and_validate(
     legacy_dfns: Dfns,
     file_specs: Mf6FileSpecs,
     logical_spec: LogicalSpec,
@@ -280,7 +280,7 @@ def test_schema_rejects_invalid_constructs() -> None:
         )
 
 
-def test_validator_catches_cross_layer_violations(
+def test_validator_catches_memory_spec_violations(
     file_specs: Mf6FileSpecs,
     logical_spec: LogicalSpec,
 ) -> None:

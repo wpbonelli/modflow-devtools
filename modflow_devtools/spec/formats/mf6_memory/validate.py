@@ -1,4 +1,4 @@
-"""Static cross-layer validator for Layer 3b (``formats/mf6_memory/``)."""
+"""Static validator for runtime memory specifications (``formats/mf6_memory/``)."""
 
 from __future__ import annotations
 
@@ -39,11 +39,11 @@ def _valid_logical_sources(
     file_specs: Mf6FileSpecs,
     logical: LogicalSpec,
 ) -> set[str]:
-    """Return valid ``logical_source`` names for ``cname`` across Layer 1 and Layer 3a."""
+    """Return valid ``logical_source`` names for ``cname`` across logical and file specs."""
     comp = file_specs.components[cname]
     valid = set(comp.get_fields(recurse=True).keys())
 
-    # Fields from sibling variants of the same Layer 1 concept (e.g., cellid on RCH for RCHA).
+    # Fields from sibling variants of the same logical concept (e.g., cellid on RCH for RCHA).
     concept = logical.concept_for(cname)
     if concept is not None:
         for variant in concept.variants:
@@ -76,15 +76,16 @@ def validate_memory(
     file_specs: Mf6FileSpecs,
     logical: LogicalSpec,
 ) -> list[ValidationIssue]:
-    """Validate Layer 3b ``memory_specs`` against Layer 3a ``file_specs`` and Layer 1 ``logical``.
+    """Validate ``memory_specs`` against ``file_specs`` and ``logical``.
 
-    Enforces Invariant #7 of the layered specification boundary contract:
+    Enforces memory-specification integrity:
     every memory component exists in ``file_specs``, every array shape dimension
     resolves in ``InputDim | RuntimeDim``, every ``file_source`` resolves in
-    ``file_specs``, every ``logical_source`` resolves against Layer 1/3a, every
-    ``encoding_flags`` entry names a ``"layout"`` or ``"mixed"`` option in
-    ``logical/options.toml`` that is accepted by the component, and no variable
-    backed solely by a ``"directive"`` or ``"layout"`` option is ``settable``.
+    ``file_specs``, every ``logical_source`` resolves against the logical and
+    file specifications, every ``encoding_flags`` entry names a ``"layout"`` or
+    ``"mixed"`` option in ``logical/options.toml`` that is accepted by the
+    component, and no variable backed solely by a ``"directive"`` or ``"layout"``
+    option is ``settable``.
     """
     issues: list[ValidationIssue] = []
 
@@ -124,7 +125,7 @@ def validate_memory(
                             )
                         )
 
-            # 2. file_source entries must resolve in the component's Layer 3a fields.
+            # 2. file_source entries must resolve in the component's input-file fields.
             for fref in _as_list(var.file_source):
                 if fref not in all_file_fields:
                     issues.append(
@@ -138,7 +139,7 @@ def validate_memory(
                         )
                     )
 
-            # 3. logical_source entries must resolve against Layer 1 / concept / component fields.
+            # 3. logical_source entries must resolve against logical / concept / component fields.
             for lref in _as_list(var.logical_source):
                 if lref not in valid_logical:
                     issues.append(

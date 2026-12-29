@@ -1,10 +1,9 @@
-"""Lean per-file encoding IDL for MODFLOW 6 input files (Layer 3a).
+"""Lean per-file encoding IDL for MODFLOW 6 input files.
 
 This schema describes only what is needed to parse, write, and render MODFLOW 6
 ASCII/binary input files (``mf6ivar``, IDM, and codec/codegen). Cross-component
-relations, role interfaces, model-level domain metadata, and runtime memory
-catalogs live in Layer 1 (``logical/``), Layer 2 (``rules/``), and Layer 3b
-(``formats/mf6_memory/``).
+relations, role interfaces, model-level domain metadata, constraint rules, and
+runtime memory catalogs live in ``logical/`` and ``formats/mf6_memory/``.
 """
 
 from __future__ import annotations
@@ -181,8 +180,8 @@ class ForeignKey(BaseModel):
     - ``path`` (``"block.field"``) with an optional local ``scope`` sibling column;
     - ``bound`` (``"<=dim"``), for positional 1-based indices bounded by a visible dimension.
 
-    Cross-component references, role key sets, and named rules belong in Layer 1
-    and Layer 2, not in the file-format IDL.
+    Cross-component references, role key sets, and named rules belong in the
+    logical specification and constraints, not in the file-format IDL.
     """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
@@ -200,7 +199,7 @@ class ForeignKey(BaseModel):
         if len(parts) != 2 or not all(_IDENT_RE.match(p) for p in parts):
             raise ValueError(
                 f"fk path {v!r} must be a local 'block.field' path "
-                "(cross-component references belong in Layer 2 rules)"
+                "(cross-component references belong in logical constraint rules)"
             )
         return v
 
@@ -1226,7 +1225,7 @@ class Simulation(ComponentBase):
 
 
 class Model(ComponentBase):
-    """Model name-file specification (logical metadata lives in Layer 1)."""
+    """Model name-file specification (logical metadata lives in ``logical/``)."""
 
     type: Literal["model"] = "model"
 
@@ -1710,7 +1709,7 @@ def _to_toml_safe(value: Any) -> Any:
 
 
 class Mf6FileSpecs(BaseModel):
-    """Complete set of Layer 3a MODFLOW 6 input-file component specifications."""
+    """Complete set of MODFLOW 6 input-file component specifications."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -1837,7 +1836,7 @@ class Mf6FileSpecs(BaseModel):
 
     @classmethod
     def load(cls, path: str | PathLike[str]) -> Mf6FileSpecs:
-        """Load a directory of Layer 3a TOML or JSON component files."""
+        """Load a directory of input-file TOML or JSON component specs."""
         src = Path(path).expanduser().resolve()
         toml_paths = sorted(src.glob("*.toml"))
         json_paths = sorted(src.glob("*.json"))
@@ -1860,7 +1859,7 @@ class Mf6FileSpecs(BaseModel):
 
 
 def component_json_schema() -> dict[str, Any]:
-    """Return the JSON Schema for a single Layer 3a component definition file."""
+    """Return the JSON Schema for a single input-file component definition."""
     schema = TypeAdapter(Component).json_schema()
     return {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -1868,10 +1867,7 @@ def component_json_schema() -> dict[str, Any]:
             "https://raw.githubusercontent.com/MODFLOW-ORG/modflow-devtools/main/"
             "modflow_devtools/spec/formats/mf6_files/schema.json"
         ),
-        "title": "MODFLOW 6 input-file encoding IDL (Layer 3a)",
-        "description": (
-            "Lean per-file encoding schema for MODFLOW 6 component input files "
-            "(Layer 3a of the layered specification)."
-        ),
+        "title": "MODFLOW 6 input-file encoding IDL",
+        "description": "Lean per-file encoding schema for MODFLOW 6 component input files.",
         **schema,
     }

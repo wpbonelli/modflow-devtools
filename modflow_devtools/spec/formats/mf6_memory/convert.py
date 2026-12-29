@@ -1,12 +1,12 @@
-"""Convert legacy ``v2.0.0.dev3`` memory metadata into Layer 3b ``formats/mf6_memory/``.
+"""Convert legacy ``v2.0.0.dev3`` memory metadata into ``formats/mf6_memory/``.
 
 Extracts ``[memory]`` and ``[runtime_dims]`` out of legacy ``Dfns`` components and
 enriches each runtime variable with:
 
-- ``logical_source`` aligned with Layer 1 entities, concepts, and data fields
+- ``logical_source`` aligned with logical entities, concepts, and data fields
   (including stress ``bound`` column lists, array-stress ``nodelist``, ``naux``/
   ``auxname_cst``, APT period arrays, ``condsat``, ``ipc``, and model ``x``);
-- ``file_source`` referencing concrete Layer 3a input fields when applicable;
+- ``file_source`` referencing concrete input-file fields when applicable;
 - ``encoding_flags`` naming layout/mixed options that alter how stored runtime
   values are interpreted;
 - ``settable`` distinguishing API-writable model parameters from directives,
@@ -276,7 +276,7 @@ def convert_memory_component(
     file_comp: Component,
     logical: LogicalSpec,
 ) -> MemoryComponentSpec | None:
-    """Convert one legacy component's ``[memory]`` and ``[runtime_dims]`` to Layer 3b."""
+    """Convert one legacy component's ``[memory]`` and ``[runtime_dims]`` to a memory spec."""
     if not legacy_comp.memory and not legacy_comp.runtime_dims:
         return None
 

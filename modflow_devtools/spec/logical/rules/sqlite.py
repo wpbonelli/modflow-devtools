@@ -1,4 +1,4 @@
-"""SQLite DDL, views compiler, and evaluator for Layer 2 Datalog rules."""
+"""SQLite DDL, views compiler, and evaluator for Datalog constraint rules."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from modflow_devtools.spec.formats.mf6_files import schema as files
-from modflow_devtools.spec.rules.ast import (
+from modflow_devtools.spec.logical.rules.ast import (
     Atom,
     ColType,
     Comparison,
@@ -19,8 +19,8 @@ from modflow_devtools.spec.rules.ast import (
     Term,
     Var,
 )
-from modflow_devtools.spec.rules.catalog import PredicateSchema, RuleSchema
-from modflow_devtools.spec.rules.validate import RuleAnalysis, check_rules_strict
+from modflow_devtools.spec.logical.rules.catalog import PredicateSchema, RuleSchema
+from modflow_devtools.spec.logical.rules.validate import RuleAnalysis, check_rules_strict
 
 if TYPE_CHECKING:
     from modflow_devtools.spec.logical.schema import LogicalSpec
@@ -28,7 +28,7 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True, slots=True)
 class RuleViolation:
-    """One violation tuple produced by evaluating a Layer 2 `err_*` or `warn_*` view."""
+    """One violation tuple produced by evaluating an `err_*` or `warn_*` view."""
 
     predicate: str
     severity: Severity
@@ -299,18 +299,18 @@ def compile_sqlite_ddl(
     *,
     include_static_inserts: bool = True,
 ) -> str:
-    """Compile Layer 1/3a EDB schema and Layer 2 Datalog rules into SQLite DDL and views.
+    """Compile the EDB schema and Datalog constraint rules into SQLite DDL and views.
 
     Parameters
     ----------
     schema : RuleSchema
         Typed EDB predicate schema and static catalog rows.
     program : RuleProgram
-        Parsed Layer 2 Datalog rules.
+        Parsed Datalog constraint rules.
     analysis : RuleAnalysis, optional
         Pre-computed static analysis from :func:`check_rules_strict`. Computed if omitted.
     include_static_inserts : bool, default True
-        Whether to emit ``INSERT`` statements populating the static Layer 1/3a catalog tables.
+        Whether to emit ``INSERT`` statements populating the static catalog tables.
 
     Returns
     -------
@@ -360,7 +360,7 @@ def create_sqlite_db(
     *,
     database: str = ":memory:",
 ) -> sqlite3.Connection:
-    """Create and initialize a SQLite database with the compiled Layer 2 schema and views."""
+    """Create and initialize a SQLite database with the compiled rule schema and views."""
     ddl = compile_sqlite_ddl(schema, program, analysis=analysis, include_static_inserts=True)
     conn = sqlite3.connect(database)
     conn.executescript(ddl)
@@ -453,7 +453,7 @@ def diagnose_views(
 
 
 def _field_sql_column(field: files.InputField) -> tuple[str, str, list[str]] | None:
-    """Map one Layer 3a scalar/cellid field to ``(name, sql_type, check_clauses)``."""
+    """Map one input-file scalar/cellid field to ``(name, sql_type, check_clauses)``."""
     checks: list[str] = []
     col_ident = _sql_ident(field.name)
     match field:
@@ -488,7 +488,7 @@ def component_ddl(
     component: files.Component,
     logical: LogicalSpec | None = None,
 ) -> str:
-    """Generate SQLite ``STRICT`` table DDL for one Layer 3a component.
+    """Generate SQLite ``STRICT`` table DDL for one input-file component.
 
     Compiles the component's options, dimensions, and list/record data blocks into
     normalized SQLite tables with ``COLLATE NOCASE``, ``PRIMARY KEY``, local ``CHECK``
@@ -499,9 +499,9 @@ def component_ddl(
     Parameters
     ----------
     component : Component
-        Layer 3a input-file component definition (e.g., ``gwf-wel``, ``gwf-maw``).
+        Input-file component definition (e.g., ``gwf-wel``, ``gwf-maw``).
     logical : LogicalSpec, optional
-        Layer 1 logical specification used to filter out ``directive`` and ``layout`` options.
+        Logical specification used to filter out ``directive`` and ``layout`` options.
 
     Returns
     -------

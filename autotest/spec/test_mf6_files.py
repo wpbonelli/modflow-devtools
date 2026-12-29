@@ -1,4 +1,4 @@
-"""Tests for Layer 3a (`formats/mf6_files/`) lean input-file IDL and cross-layer checks."""
+"""Tests for the input-file encoding IDL (``formats/mf6_files/``) and validation."""
 
 from __future__ import annotations
 
@@ -48,7 +48,7 @@ def file_specs(legacy_dfns: Dfns) -> Mf6FileSpecs:
     return convert_dfns(legacy_dfns)
 
 
-def test_convert_full_corpus_and_validate_with_layer1(
+def test_convert_full_corpus_and_validate_with_logical(
     legacy_dfns: Dfns, file_specs: Mf6FileSpecs
 ) -> None:
     logical = load_logical()

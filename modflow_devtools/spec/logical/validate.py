@@ -1,4 +1,4 @@
-"""Static cross-layer validator for Layer 1 (`logical/`) against file-format IDLs."""
+"""Static validator for the logical specification (`logical/`) against file-format IDLs."""
 
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ _IDENT_RE = re.compile(r"^[A-Za-z_]\w*$")
 
 @dataclass(frozen=True)
 class ValidationIssue:
-    """A single static cross-layer validation failure."""
+    """A single static specification validation failure."""
 
     check: str
     subject: str
@@ -331,7 +331,7 @@ def _validate_concepts(spec: LogicalSpec, dfns: AnyFileSpecs) -> list[Validation
 def _target_entities_for_file(
     file_field: Any, parent: AnyComponent, dfns: AnyFileSpecs
 ) -> set[str]:
-    """Infer the Layer 1 entity name(s) that a binding File field can target."""
+    """Infer the logical entity name(s) that a binding File field can target."""
     if file_field.component is None:
         return set()
     children = dfns.children(parent.name)
@@ -441,7 +441,7 @@ def _validate_cellid_models(spec: LogicalSpec, dfns: AnyFileSpecs) -> list[Valid
 
 
 def validate_logical(spec: LogicalSpec, dfns: AnyFileSpecs | None = None) -> list[ValidationIssue]:
-    """Validate ``spec`` statically, including cross-layer checks against ``dfns`` if provided."""
+    """Validate ``spec`` statically, including checks against ``dfns`` if provided."""
     issues: list[ValidationIssue] = []
     if dfns is None:
         return issues

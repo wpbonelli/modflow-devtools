@@ -1,6 +1,6 @@
-"""Layer 2: relational Datalog constraints, static type-checker, and SQLite compiler."""
+"""Relational Datalog constraints, static type-checker, and SQLite compiler."""
 
-from modflow_devtools.spec.rules.ast import (
+from modflow_devtools.spec.logical.rules.ast import (
     Atom,
     BodyLiteral,
     ColType,
@@ -15,14 +15,14 @@ from modflow_devtools.spec.rules.ast import (
     Term,
     Var,
 )
-from modflow_devtools.spec.rules.catalog import (
+from modflow_devtools.spec.logical.rules.catalog import (
     ColumnSchema,
     PredicateSchema,
     RuleSchema,
     build_rule_schema,
 )
-from modflow_devtools.spec.rules.parser import RuleParseError, load_rules, parse_rules
-from modflow_devtools.spec.rules.sqlite import (
+from modflow_devtools.spec.logical.rules.parser import RuleParseError, load_rules, parse_rules
+from modflow_devtools.spec.logical.rules.sqlite import (
     RuleViolation,
     ViewDiagnostic,
     compile_sqlite_ddl,
@@ -31,7 +31,7 @@ from modflow_devtools.spec.rules.sqlite import (
     diagnose_views,
     evaluate_sqlite,
 )
-from modflow_devtools.spec.rules.validate import (
+from modflow_devtools.spec.logical.rules.validate import (
     RuleAnalysis,
     analyze_rules,
     check_rules_strict,

@@ -1,4 +1,4 @@
-"""Layer 3a (MODFLOW 6 input-file encoding IDL) of the MODFLOW 6 specification."""
+"""MODFLOW 6 input-file encoding IDL (``formats/mf6_files/``)."""
 
 from modflow_devtools.spec.formats.mf6_files.convert import (
     HOSTED_BINDINGS,

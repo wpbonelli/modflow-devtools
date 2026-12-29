@@ -1,6 +1,7 @@
-% Layer 2 MODFLOW 6 relational constraints (non-Turing-complete Datalog subset).
-% All base predicates (EDB) are statically type-checked against Layer 1 (logical/)
-% and Layer 3a (formats/mf6_files/) via modflow_devtools.spec.rules.validate.
+% MODFLOW 6 relational constraints (non-Turing-complete Datalog subset).
+% All base predicates (EDB) are statically type-checked against the logical
+% schema (`logical/`) and file-format specs (`formats/mf6_files/`) via
+% modflow_devtools.spec.logical.rules.validate.
 
 % ============================================================================
 % 1. Derived graph relations (replaces legacy RULES, params, and File.args)

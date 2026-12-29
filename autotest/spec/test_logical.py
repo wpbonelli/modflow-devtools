@@ -1,4 +1,4 @@
-"""Tests for Layer 1 (`modflow_devtools.spec.logical`) schema and cross-layer validation."""
+"""Tests for the logical specification (``modflow_devtools.spec.logical``) and validation."""
 
 from __future__ import annotations
 

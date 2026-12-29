@@ -1,4 +1,4 @@
-"""Pydantic models for Layer 1 (logical schema) of the MODFLOW 6 specification."""
+"""Pydantic models for the logical schema of the MODFLOW 6 specification."""
 
 from __future__ import annotations
 
@@ -322,7 +322,7 @@ class LogicalComponent(BaseModel):
 
 
 def infer_entity(component: AnyComponent) -> str:
-    """Infer the Layer 1 entity name for a file-IDL component when not overridden."""
+    """Infer the logical entity name for a file-IDL component when not overridden."""
     if component.type == "simulation":
         return "simulation"
     if component.type == "model":
@@ -344,7 +344,7 @@ def infer_entity(component: AnyComponent) -> str:
 
 
 class LogicalSpec(BaseModel):
-    """Complete Layer 1 logical specification (graph, roles, options, and concept overrides)."""
+    """Complete logical specification (graph, roles, options, and concept overrides)."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
@@ -409,7 +409,7 @@ class LogicalSpec(BaseModel):
         return None
 
     def resolve_component(self, component: AnyComponent) -> LogicalComponent:
-        """Resolve one file-IDL component into its Layer 1 logical description."""
+        """Resolve one file-IDL component into its logical description."""
         concept = self.concept_for(component.name)
         entity = concept.entity if concept is not None else infer_entity(component)
 
@@ -455,14 +455,14 @@ class LogicalSpec(BaseModel):
         )
 
     def resolve(self, dfns: AnyFileSpecs) -> dict[str, LogicalComponent]:
-        """Resolve every component in ``dfns`` to its Layer 1 logical description."""
+        """Resolve every component in ``dfns`` to its logical description."""
         return {
             name: self.resolve_component(comp) for name, comp in sorted(dfns.components.items())
         }
 
     @classmethod
     def load(cls, path: str | PathLike[str] | None = None) -> LogicalSpec:
-        """Load the Layer 1 logical specification from ``path`` (default: packaged TOML files)."""
+        """Load the logical specification from ``path`` (default: packaged TOML files)."""
         root = _DEFAULT_DATA_DIR if path is None else Path(path).expanduser().resolve()
         with (root / "simulation.toml").open("rb") as f:
             simulation = SimulationGraph.model_validate(tomli.load(f))
@@ -485,5 +485,5 @@ class LogicalSpec(BaseModel):
 
 
 def load_logical(path: str | PathLike[str] | None = None) -> LogicalSpec:
-    """Load the Layer 1 logical specification from ``path`` (default: packaged TOML files)."""
+    """Load the logical specification from ``path`` (default: packaged TOML files)."""
     return LogicalSpec.load(path)

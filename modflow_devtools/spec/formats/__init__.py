@@ -1,4 +1,4 @@
-"""Layer 3 (encoding IDLs and lenses) of the MODFLOW 6 specification."""
+"""Encoding format IDLs and lenses for the MODFLOW 6 specification."""
 
 from modflow_devtools.spec.formats.mf6_files import (
     CURRENT_FILE_SPEC_VERSION,

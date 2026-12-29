@@ -1,4 +1,4 @@
-"""Tests for Layer 2 (`rules/`) Datalog parser, static validator, and SQLite compiler."""
+"""Tests for logical Datalog constraints (``logical/rules/``), validator, and SQLite compiler."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ import pytest
 from modflow_devtools.dfns.schema import Dfns
 from modflow_devtools.spec.formats.mf6_files import Mf6FileSpecs, convert_dfns
 from modflow_devtools.spec.logical import LogicalSpec, load_logical
-from modflow_devtools.spec.rules import (
+from modflow_devtools.spec.logical.rules import (
     RuleAnalysis,
     RuleParseError,
     RuleProgram,
@@ -222,7 +222,7 @@ def test_packaged_rules_validate_cleanly_against_corpus(
     assert rule_analysis.issues == []
     assert rule_analysis.recursive_predicates == frozenset({"sfr_reaches"})
 
-    # Static catalog tables populated directly from Layer 1 and Layer 3a
+    # Static catalog tables populated directly from the logical and file-format specs
     assert len(rule_schema.static_rows["model_type_spec"]) == 6
     assert len(rule_schema.static_rows["exchange_type_spec"]) == 8
     assert len(rule_schema.static_rows["apt_component"]) == 8
@@ -542,7 +542,7 @@ def test_obs_dispatch_and_boundnames_violations(
     assert ("lak1", "lak") in invalid_forms
 
 
-def test_k5_k8_k10_and_recursive_sfr_cycle(
+def test_coherence_cooccurrence_structural_and_recursive_sfr_cycle(
     rule_schema: RuleSchema,
     rule_program: RuleProgram,
     rule_analysis: RuleAnalysis,
@@ -635,7 +635,7 @@ def test_k5_k8_k10_and_recursive_sfr_cycle(
 
 
 def test_parser_rejects_disallowed_constructs() -> None:
-    # Arbitrary arithmetic expression forbidden in Layer 2
+    # Arbitrary arithmetic expression forbidden in the Datalog subset
     with pytest.raises(RuleParseError):
         parse_rules("p(x) :- grid_cell(m, x, top, bot, _), top + 1 > bot.")
 

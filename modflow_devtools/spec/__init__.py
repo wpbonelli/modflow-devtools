@@ -1,4 +1,4 @@
-"""Layered MODFLOW 6 specification (logical schema, relational rules, and encoding IDLs)."""
+"""MODFLOW 6 specification (logical model, constraints, and format IDLs)."""
 
 from modflow_devtools.spec.formats import (
     CURRENT_FILE_SPEC_VERSION,
@@ -37,30 +37,28 @@ from modflow_devtools.spec.logical import (
     RoleImpl,
     RoleKeyKind,
     RoleSpec,
-    SimulationGraph,
-    ValidationIssue,
-    VariantLens,
-    check_logical_strict,
-    load_logical,
-    validate_logical,
-)
-from modflow_devtools.spec.rules import (
     RuleAnalysis,
     RuleParseError,
     RuleProgram,
     RuleSchema,
     RuleViolation,
+    SimulationGraph,
+    ValidationIssue,
+    VariantLens,
     ViewDiagnostic,
     analyze_rules,
     build_rule_schema,
+    check_logical_strict,
     check_rules_strict,
     compile_sqlite_ddl,
     component_ddl,
     create_sqlite_db,
     diagnose_views,
     evaluate_sqlite,
+    load_logical,
     load_rules,
     parse_rules,
+    validate_logical,
     validate_rules,
 )
 

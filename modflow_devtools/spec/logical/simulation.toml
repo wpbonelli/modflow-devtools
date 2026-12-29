@@ -1,6 +1,6 @@
 schema_version = "0.1.0"
 
-# Top-level MODFLOW 6 simulation entity graph (Layer 1).
+# Top-level MODFLOW 6 simulation entity graph.
 # Entities are nodes; arrows are typed foreign keys between entities.
 
 [entities.simulation]

@@ -1,4 +1,4 @@
-"""Layer 2 EDB schema and static catalog derived from Layer 1 and Layer 3a."""
+"""EDB schema and static catalog derived from the logical and file-format specs."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from modflow_devtools.spec.formats.mf6_files import schema as files
-from modflow_devtools.spec.rules.ast import ColType
+from modflow_devtools.spec.logical.rules.ast import ColType
 
 if TYPE_CHECKING:
     from modflow_devtools.spec.formats.mf6_files.schema import Mf6FileSpecs
@@ -49,7 +49,7 @@ class PredicateSchema:
 
 @dataclass(frozen=True, slots=True)
 class RuleSchema:
-    """Complete EDB predicate schema and static Layer 1/3a catalog rows for Layer 2 rules."""
+    """Complete EDB predicate schema and static catalog rows for constraint rules."""
 
     predicates: dict[str, PredicateSchema]
     static_rows: dict[str, tuple[tuple[object, ...], ...]]
@@ -133,14 +133,14 @@ def build_rule_schema(
     logical: LogicalSpec,
     file_specs: Mf6FileSpecs | None = None,
 ) -> RuleSchema:
-    """Build the Layer 2 EDB predicate schema and static catalog from Layer 1 and Layer 3a.
+    """Build the EDB predicate schema and static catalog from logical and file-format specs.
 
     Parameters
     ----------
     logical : LogicalSpec
-        Layer 1 logical specification (entity graph, model metadata, roles, options, concepts).
+        Logical specification (entity graph, model metadata, roles, options, concepts).
     file_specs : Mf6FileSpecs, optional
-        Layer 3a input-file specification used to populate static observation forms,
+        Input-file specification used to populate static observation forms,
         exchange endpoint types, and advanced transport pairings.
 
     Returns
@@ -149,7 +149,7 @@ def build_rule_schema(
         Typed EDB predicates and pre-populated static catalog rows.
     """
     pred_list: list[PredicateSchema] = [
-        # --- Static catalog predicates (seeded from Layer 1 & Layer 3a) ---
+        # --- Static catalog predicates (seeded from logical and file-format specs) ---
         _pred(
             "model_type_spec",
             [("model_type", "text"), ("solution_type", "text"), ("dependent_variable", "text")],
@@ -391,7 +391,7 @@ def build_rule_schema(
 
     predicates = {p.name: p for p in pred_list}
 
-    # Populate static catalog tables from Layer 1 + Layer 3a
+    # Populate static catalog tables from logical and file-format specs
     model_type_rows: list[tuple[object, ...]] = []
     model_dis_rows: list[tuple[object, ...]] = []
     for mtype, mspec in sorted(logical.simulation.models.items()):
@@ -439,7 +439,7 @@ def build_rule_schema(
                     if flow_type in file_specs.components:
                         apt_rows.append((cname, flow_type))
     else:
-        # Fallback when file_specs is omitted: derive standard exchange and APT pairs from Layer 1
+        # Fallback when file_specs is omitted: derive standard exchange and APT pairs from logical
         for m1, m2 in [
             ("chf", "gwf"),
             ("gwe", "gwe"),

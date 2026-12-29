@@ -1,4 +1,4 @@
-"""Recursive-descent parser for Layer 2 Datalog rules (`rules/*.dl`)."""
+"""Recursive-descent parser for Datalog constraint rules (``constraints.dl``)."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from os import PathLike
 from pathlib import Path
 from typing import Literal, cast
 
-from modflow_devtools.spec.rules.ast import (
+from modflow_devtools.spec.logical.rules.ast import (
     Atom,
     BodyLiteral,
     Comparison,
@@ -22,7 +22,7 @@ from modflow_devtools.spec.rules.ast import (
     Var,
 )
 
-_DEFAULT_RULES_PATH = Path(__file__).parent / "constraints.dl"
+_DEFAULT_RULES_PATH = Path(__file__).parent.parent / "constraints.dl"
 
 _TokenKind = Literal[
     "IDENT",
@@ -47,7 +47,7 @@ _TokenKind = Literal[
 
 
 class RuleParseError(ValueError):
-    """Raised when a Layer 2 Datalog rule file contains invalid syntax."""
+    """Raised when a Datalog constraint rule file contains invalid syntax."""
 
     def __init__(self, message: str, *, line: int, col: int, source: str | None = None) -> None:
         where = f"{source}:{line}:{col}" if source else f"line {line}, col {col}"
@@ -425,13 +425,15 @@ class _Parser:
 
 
 def parse_rules(text: str, source: str | None = None) -> RuleProgram:
-    """Parse Layer 2 Datalog rules from a string."""
+    """Parse Datalog constraint rules from a string."""
     tokens = _tokenize(text, source=source)
     return _Parser(tokens, source=source).parse_program()
 
 
 def load_rules(path: str | PathLike[str] | None = None) -> RuleProgram:
-    """Load Layer 2 Datalog rules from ``path`` (default: packaged ``constraints.dl``)."""
+    """Load Datalog constraint rules from ``path`` (default: packaged ``constraints.dl``)."""
     target = _DEFAULT_RULES_PATH if path is None else Path(path).expanduser().resolve()
+    if target.is_dir():
+        target = target / "constraints.dl"
     text = target.read_text(encoding="utf-8")
     return parse_rules(text, source=str(target))
