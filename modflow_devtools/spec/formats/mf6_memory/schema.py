@@ -32,7 +32,7 @@ from pydantic import (
 if TYPE_CHECKING:
     from modflow_devtools.spec.formats.mf6_files.schema import Mf6FileSpecs
 
-CURRENT_MEMORY_SPEC_VERSION = "2.0.0.dev0"
+CURRENT_MEMORY_SPEC_VERSION = "0.1.0"
 
 _IDENT_RE = re.compile(r"^[A-Za-z_]\w*$")
 _DIM_RE = re.compile(r"^[A-Za-z_]\w*$")

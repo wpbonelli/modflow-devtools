@@ -39,7 +39,7 @@ from pydantic import (
 )
 from pydantic.json_schema import SkipJsonSchema
 
-CURRENT_FILE_SPEC_VERSION = "2.0.0.dev0"
+CURRENT_FILE_SPEC_VERSION = "0.1.0"
 
 _IDENT_RE = re.compile(r"^[A-Za-z_]\w*$")
 _DIM_RE = re.compile(r"^[A-Za-z_]\w*$")

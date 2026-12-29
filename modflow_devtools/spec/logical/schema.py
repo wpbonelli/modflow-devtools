@@ -19,7 +19,7 @@ if TYPE_CHECKING:
     AnyComponent = LegacyComponent | FileComponent
     AnyFileSpecs = Dfns | Mf6FileSpecs
 
-CURRENT_LOGICAL_VERSION = "2.0.0.dev0"
+CURRENT_LOGICAL_VERSION = "0.1.0"
 
 _IDENT_RE = re.compile(r"^[A-Za-z_]\w*$")
 _SET_ARROW_RE = re.compile(r"^set<([A-Za-z_]\w*)>$")

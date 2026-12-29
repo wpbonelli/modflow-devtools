@@ -406,7 +406,7 @@
           "type": "null"
         }
       ],
-      "default": "2.0.0.dev0",
+      "default": "0.1.0",
       "title": "Schema Version"
     },
     "component": {

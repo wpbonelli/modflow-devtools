@@ -1,4 +1,4 @@
-schema_version = "2.0.0.dev0"
+schema_version = "0.1.0"
 name = "solver"
 entity = "solution"
 description = "Iterative Model Solution with COMPLEXITY preset expanding to default nonlinear/linear settings."

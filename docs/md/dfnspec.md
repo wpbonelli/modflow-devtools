@@ -1,10 +1,11 @@
 # MODFLOW 6 specification
 
-This document describes the layered MODFLOW 6 specification in `modflow_devtools.spec` (DFN v2.0). The specification separates what a MODFLOW 6 simulation is, when it is valid, and how it is encoded in external files or runtime memory.
+This document describes the layered MODFLOW 6 specification in `modflow_devtools.spec`. The specification separates what a MODFLOW 6 simulation is, when it is valid, and how it is encoded in external files or runtime memory.
 
 - [Overview](#overview)
   - [Three-layer architecture](#three-layer-architecture)
   - [Package layout and consumers](#package-layout-and-consumers)
+  - [Versioning](#versioning)
 - [Layer 1: Logical schema](#layer-1-logical-schema)
   - [Simulation graph](#simulation-graph)
   - [Roles](#roles)
@@ -68,6 +69,10 @@ Each downstream consumer reads only the layers it needs:
 - **MODFLOW 6 (`mf6ivar`, IDM)** reads Layer 3a (`formats/mf6_files/`). Input parsing, Fortran IDM tables, and input-guide templates do not carry cross-component validation rules or runtime API catalogs.
 - **`modflowapi` and BMI/XMI clients** read Layer 3b (`formats/mf6_memory/`) together with Layer 1 (`logical/`). For every runtime variable, a client can determine whether it is safe to write, when MF6 overwrites it, what logical quantity it represents, and whether an active layout option changes its interpretation.
 - **FloPy 4 and standalone validators** read all three layers: Layer 3a for parsing, writing, and code generation; Layer 1 for object-model relations, xarray encoding separation, and layout conversions (`RCH` / `RCHA`, `WEL` / `WELG`); Layer 2 for cross-component validation.
+
+### Versioning
+
+Each versioned layer tracks its own Semantic Versioning `schema_version` (`CURRENT_LOGICAL_VERSION`, `CURRENT_FILE_SPEC_VERSION`, `CURRENT_MEMORY_SPEC_VERSION`), starting at `0.1.0` and promoting to `1.0.0` when stable. Layer schema versions evolve independently of each other and of the `modflow-devtools` package version.
 
 ## Layer 1: Logical schema
 
@@ -269,7 +274,7 @@ A component definition has type `"simulation"`, `"model"`, or `"package"`.
   - A selector string or list of terms naming component types (`"simulation"`, `"model"`, `"package"`), subtypes (`"solution"`, `"exchange"`, `"stress"`, `"advanced"`, `"utility"`), or concrete component names (e.g., `"gwf-nam"`).
 - `ftype`: `string | null` (default `null`). File-type token in name files and file records (e.g., `"GWF6"`, `"DIS6"`, `"RCH6"`, `"GWF6-GWF6"`). Variants share their base component's token (`gwf-rch` and `gwf-rcha` both use `"RCH6"`; MF6 distinguishes them by `READASARRAYS`/`READARRAYGRID`). `null` only for `sim-nam`.
 - `developmode`: `bool` (default `false`). Marks unreleased components allowed only in develop-mode builds. If a model sets `developmode = true`, its exchanges and exclusive packages must also set it.
-- `schema_version`: `string | null` (default `null`). Layer 3a schema version (`CURRENT_FILE_SPEC_VERSION`). All non-null versions in a loaded `Mf6FileSpecs` must agree.
+- `schema_version`: `string | null` (default `CURRENT_FILE_SPEC_VERSION`). Layer 3a schema version. All non-null versions in a loaded `Mf6FileSpecs` must agree.
 - `dims`: `{string: InputDim} | null` (default `null`). Named parse-time dimensions resolvable from input fields. See [Dimensions](#dimensions).
 - `observations`: `{string: ObservationField} | null` (default `null`). Observation types accepted in an attached `utl-obs` file, keyed by lower-case observation type name. Each entry is an untagged field describing the ID (and optional ID2) tokens following the observation type.
 

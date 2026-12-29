@@ -17,6 +17,7 @@ from modflow_devtools.spec.formats import (
 )
 from modflow_devtools.spec.formats.mf6_files import convert_component, convert_dfns
 from modflow_devtools.spec.logical import (
+    CURRENT_LOGICAL_VERSION,
     ConceptSpec,
     DerivationStage,
     DerivedAttr,
@@ -65,6 +66,7 @@ from modflow_devtools.spec.rules import (
 
 __all__ = [
     "CURRENT_FILE_SPEC_VERSION",
+    "CURRENT_LOGICAL_VERSION",
     "CURRENT_MEMORY_SPEC_VERSION",
     "ConceptSpec",
     "DerivationStage",

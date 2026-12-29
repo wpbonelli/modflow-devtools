@@ -1,4 +1,4 @@
-schema_version = "2.0.0.dev0"
+schema_version = "0.1.0"
 name = "chd"
 entity = "package"
 description = "Constant-head boundary; list-based (gwf-chd) and grid-array (gwf-chdg) input forms share one logical concept."

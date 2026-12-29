@@ -1,4 +1,4 @@
-schema_version = "2.0.0.dev0"
+schema_version = "0.1.0"
 name = "prt_prp"
 entity = "package"
 description = "Particle Release Point package with three syntactic encodings for release times and live saturation-scaled LOCAL_Z."
