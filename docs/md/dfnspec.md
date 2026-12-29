@@ -1,1130 +1,563 @@
-# DFN specification
+# MODFLOW 6 specification
 
-This document describes the MODFLOW 6 component definition (DFN) system. This system is used to specify MODFLOW 6 components, including input fields and (optionally) API-accessible runtime memory variables.
+This document describes the layered MODFLOW 6 specification in `modflow_devtools.spec` (DFN v2.0). The specification separates what a MODFLOW 6 simulation is, when it is valid, and how it is encoded in external files or runtime memory.
 
 - [Overview](#overview)
-- [Components](#components)
-  - [Shared attributes](#shared-attributes)
-    - [`type`](#type)
-    - [`name`](#name)
-    - [`blocks`](#blocks)
-    - [`parent`](#parent)
-    - [`ftype`](#ftype)
-    - [`developmode`](#developmode)
-    - [`schema_version`](#schema_version)
-    - [`dims`](#dims)
-    - [`memory`](#memory)
-    - [`observations`](#observations)
-    - [`keys`](#keys)
-  - [Component types](#component-types)
-    - [Simulation](#simulation)
-    - [Model](#model)
-      - [Type-specific attributes](#type-specific-attributes)
-        - [`solution`](#solution)
-        - [`dependent_variable`](#dependent_variable)
-    - [Package](#package)
-      - [Type-specific attributes](#type-specific-attributes-1)
-        - [`multi`](#multi)
-        - [`subtype`](#subtype)
-- [Blocks](#blocks-1)
-  - [Attributes](#attributes)
-    - [`name`](#name-1)
-    - [`fields`](#fields)
-    - [`header`](#header)
-  - [Field ordering](#field-ordering)
-- [Fields](#fields-1)
-  - [Shared attributes](#shared-attributes-1)
-    - [`name`](#name-2)
-    - [`type`](#type-1)
-    - [`longname`](#longname)
-    - [`description`](#description)
-    - [`optional`](#optional)
-    - [`default`](#default)
-    - [`developmode`](#developmode-1)
-    - [`netcdf`](#netcdf)
-    - [`tagged`](#tagged)
-  - [Scalars](#scalars)
-    - [Keyword](#keyword)
-    - [String](#string)
-      - [Type-specific attributes](#type-specific-attributes-2)
-        - [`valid`](#valid)
-        - [`case_sensitive`](#case_sensitive)
-        - [`time_series`](#time_series)
-        - [`pk`](#pk)
-        - [`fk`](#fk)
-        - [`dynamic`](#dynamic)
-    - [Integer](#integer)
-      - [Type-specific attributes](#type-specific-attributes-3)
-        - [`valid`](#valid-1)
-        - [`time_series`](#time_series-1)
-        - [`index`](#index)
-        - [`pk`](#pk-1)
-        - [`fk`](#fk-1)
-        - [`allow_zero`](#allow_zero-integer)
-    - [Double](#double)
-      - [Type-specific attributes](#type-specific-attributes-4)
-        - [`time_series`](#time_series-2)
-    - [CellID](#cellid)
-      - [Type-specific attributes](#type-specific-attributes-5)
-        - [`model`](#model)
-        - [`allow_zero`](#allow_zero)
-    - [File](#file)
-      - [Type-specific attributes](#type-specific-attributes-6)
-        - [`direction`](#direction)
-  - [Composites](#composites)
-    - [Array](#array)
-      - [Type-specific attributes](#type-specific-attributes-7)
-        - [`dtype`](#dtype)
-        - [`shape`](#shape)
-        - [`time_series`](#time_series-3)
-        - [`index`](#index-1)
-        - [`fk`](#fk-2)
-        - [`model`, `allow_zero`](#model-allow_zero)
-    - [Record](#record)
-      - [Type-specific attributes](#type-specific-attributes-8)
-        - [`fields`](#fields-2)
-    - [Union](#union)
-      - [Type-specific attributes](#type-specific-attributes-9)
-        - [`arms`](#arms)
-    - [List](#list)
-      - [Type-specific attributes](#type-specific-attributes-10)
-        - [`item`](#item)
-        - [`shape`](#shape-1)
+  - [Three-layer architecture](#three-layer-architecture)
+  - [Package layout and consumers](#package-layout-and-consumers)
+- [Layer 1: Logical schema](#layer-1-logical-schema)
+  - [Simulation graph](#simulation-graph)
+  - [Roles](#roles)
+  - [Option catalog](#option-catalog)
+  - [Logical concepts](#logical-concepts)
+  - [Cross-layer validation](#cross-layer-validation)
+- [Layer 2: Relational constraints](#layer-2-relational-constraints)
+  - [Rule language](#rule-language)
+  - [Rule metadata](#rule-metadata)
+  - [Base predicates and derived relations](#base-predicates-and-derived-relations)
+  - [Static checking and SQLite compilation](#static-checking-and-sqlite-compilation)
+- [Layer 3a: Input-file encoding IDL](#layer-3a-input-file-encoding-idl)
+  - [Components](#components)
+  - [Blocks](#blocks)
+  - [Fields](#fields)
   - [Dimensions](#dimensions)
-    - [Dimension sources](#dimension-sources)
-    - [Bounds](#bounds)
-    - [Dimension scope](#dimension-scope)
-  - [Primary/foreign keys](#primary-and-foreign-keys)
-    - [Scoped keys](#scoped-keys)
-    - [Key sets](#key-sets)
-    - [Rules](#rules)
-- [Memory catalog](#memory-catalog)
-  - [Attributes](#attributes-1)
-    - [`type`](#type-2)
-    - [`dtype`](#dtype-1)
-    - [`shape`](#shape-2)
-    - [`readonly`](#readonly)
-    - [`set_in`](#set_in)
-    - [`source`](#source)
-    - [`description`](#description-1)
-    - [`output`](#output)
-    - [`budget`](#budget)
-    - [`obs_type`](#obs_type)
+  - [Local primary and foreign keys](#local-primary-and-foreign-keys)
+  - [JSON Schema and block rendering](#json-schema-and-block-rendering)
+- [Layer 3b: Runtime memory IDL](#layer-3b-runtime-memory-idl)
+  - [Component memory specs](#component-memory-specs)
+  - [Runtime dimensions](#runtime-dimensions)
+  - [Memory variable attributes](#memory-variable-attributes)
+  - [Memory catalog validation](#memory-catalog-validation)
+- [Layer 3c: NetCDF profile](#layer-3c-netcdf-profile)
+- [Appendix: Design rationale and formal foundations](#appendix-design-rationale-and-formal-foundations)
 
 ## Overview
 
-A MODFLOW 6 simulation consists of a hierarchy of modules, each one representing some functional element, such as a grid discretization, a hydrologic process (i.e. model), or a boundary condition.
+A MODFLOW 6 simulation consists of interacting components: a root simulation, a temporal discretization (TDIS), hydrologic process models, model-to-model exchanges, numerical solutions, packages, and utility files. A single logical concept can have multiple input representations. For example, areal recharge can be written as a list-based package (`gwf-rch`) or a layer-array package (`gwf-rcha`), and a single entity's attributes can be split across files, as when `sim-nam` records an exchange's two endpoint models outside the exchange file.
 
-Modules are specified by **component definitions** (DFNs), each of which describes the module's general properties, its input fields, its relationships to other modules, and (optionally) its internal memory variables. A module be represented by more than one component definition. A definition describes one way of representing a module; it may not be the only way. Any number of representational variants may exist, each of which reflects a certain tradeoff between properties like program runtime, memory or disk usage, and convenience.
+### Three-layer architecture
 
-This document refers to **components** instead of modules to emphasize this distinction.
+The specification divides MODFLOW 6 metadata into three orthogonal layers. Each layer answers one question and serves a distinct set of consumers:
 
-## Components
+| Layer | Question | Location | Format |
+|---|---|---|---|
+| **1. Logical schema** | What is a simulation? Entities, graph relationships, roles, option classifications, and multi-variant concepts. | `modflow_devtools/spec/logical/` | Declarative TOML |
+| **2. Relational constraints** | When is a simulation valid? Cross-component references, option coherence, co-occurrence, and structural invariants. | `modflow_devtools/spec/rules/` | Stratified Datalog subset |
+| **3a. Input-file IDL** | How are components serialized to MF6 ASCII and binary input files? | `modflow_devtools/spec/formats/mf6_files/` | Per-component TOML / JSON |
+| **3b. Runtime memory IDL** | How does MF6 expose components in the Memory Manager and BMI? | `modflow_devtools/spec/formats/mf6_memory/` | Per-component TOML / JSON |
+| **3c. NetCDF profile** | How are components serialized to CF/UGRID NetCDF files? | Reserved (`formats/mf6_netcdf/`) | Convention profile |
 
-Component definitions consist of a number of attributes:
+### Package layout and consumers
 
-- `type`: the component type (`"simulation"`, `"model"`, or `"package"`)
-- `name`: the component's name
-- `blocks`: block definitions
-- `parent`: parent component(s)
-- `ftype`: the token naming the component's file type in name files
-- `schema_version`: DFN schema version
-- `dims`: named dimensions resolvable from input fields, available for use in array shapes
-- `runtime_dims`: named dimensions whose value is only known once MODFLOW runs, available for use in memory variable shapes
-- `memory`: API-accessible runtime variable definitions
-- `observations`: the observation types the component accepts in its OBS file
-- `keys`: named key sets other components' foreign keys can name without knowing this component's type
-
-Components may refer to, i.e. be constrained by, other components. Cross-component constraints include parent-child relations, model-solution compatibility restrictions, and primary/foreign keys.
-
-### Shared attributes
-
-#### `type`
-
-The component's type. Required. One of:
-
-- `"simulation"`: the root of the runtime hierarchy.
-- `"model"`: a hydrologic process model.
-- `"package"`: a model input package.
-
-#### `name`
-
-`string`. Required. The component's name. By convention the hyphenated `abc-xyz` stem of the DFN file name.
-
-#### `blocks`
-
-`{string: Block} (default: {})`. The component's input blocks. A component may be empty, i.e. have no blocks. See section below.
-
-#### `parent`
-
-Except for the simulation, which is the root of the runtime hierarchy, all MF6 components have a parent. Parent-child relations may range from fully constrained (e.g., a `gwf-chd` package must be a child of a `gwf-nam` model) to completely unconstrained. Components which may be attached to multiple possible parents are historically called **subpackages**.
-
-Parent relationships are defined bottom-up with attribute `parent`:
-
-- `null` — no parent; only valid for the root, i.e. simulation.
-- `"*"` — unconstrained; any parent component type is allowed.
-- A string or list of strings (a **selector**) — declares the set of valid parents. Each entry (a **term**) is one of:
-  - **Component type names:** `"simulation"`, `"model"`, or `"package"`.
-  - **Subtypes:** `"solution"`, `"exchange"`, `"stress"`, `"advanced"`, or `"utility"` (see [`subtype`](#subtype)).
-  - **Concrete component names:** e.g. `"gwf-nam"`, `"gwf-npf"`.
-
-A term **admits** a component if it equals the component's name, type, or subtype, and a selector admits a component if any of its terms does. The same selectors appear in a `file` field's [`component`](#component).
-
-**Note:** Terms may be mixed. A type or subtype subsumes any named component of the same type or subtype: e.g., `["gwf-sfr", "package"]` reduces to `["package"]` since `gwf-sfr` is a package.
-
-A component that other components' input files link (see [File](#file)), such as a utility, has its `parent` derived from the components that link to it: the simplest selector that admits all of them. The links are the exact relation; such a `parent` covers them but may admit more (e.g. `utl-ts`'s `package` admits `gwf-npf`, which never links a time series file).
-
-#### `ftype`
-
-`string | null (default: null)`. The token naming the component's file type in name files and file records, e.g. `GWF6` for `gwf-nam`, `DIS6` for `gwf-dis`, `IMS6` for `sln-ims`, `GWF6-GWF6` for `exg-gwfgwf`. Array-based variants share their base's token: `gwf-rcha` is `RCH6`, `gwf-chdg` is `CHD6`, and MODFLOW 6 picks the variant from the file's own `READASARRAYS`/`READARRAYGRID` option. Within a component's children, one token names one component, or a base and its variants (an **ftype family**). `null` only for the simulation name file. See [`component_ftype`](#component_ftype).
-
-#### `developmode`
-
-`boolean (default: false)`. Feature flag indicating that the component is not released yet, only allowed in develop mode builds. If a model has it, so must its exchanges, and its packages unless a released model can also have them.
-
-#### `schema_version`
-
-`string | null (default: null)`. The version of the DFN schema. When multiple component definitions are loaded together, all non-null `schema_version` values must agree; mixed versions are a validation error.
-
-#### `dims`
-
-`{string: InputDim} (default: {})`. Named dimensions resolvable from input fields at DFN-parse time, available for use in input field and memory variable shape expressions. Each entry has a `value` expression and a `scope` that controls visibility to other components. See [Dimensions](#dimensions).
-
-#### `runtime_dims`
-
-`{string: RuntimeDim} (default: {})`. Named dimensions whose value is only established once MODFLOW runs, never derivable from input fields. Available only in memory variable shape expressions — a sequential parser must know an array's size before reading it, so these can never size an input field. See [Dimensions](#dimensions).
-
-#### `memory`
-
-`{string: MemoryVariable} (default: {})`. The component's memory catalog. See section below.
-
-If a component does not provide a `memory` catalog, all memory-managed variables in the component's runtime context will be readonly by default. To allow MODFLOW API access to runtime variables, they must be defined in the `memory` catalog.
-
-#### `observations`
-
-`{string: Integer | Double | String | Array | Record | Union} (default: {})`. The observation types the component accepts in its OBS file, keyed by lower-case name. Each is an untagged field for the values that follow the observation type: its ID and ID2.
-
-#### `keys`
-
-`{string: string | [string] | {path, when} | {bound, when}} (default: {})`. Named key sets: what a foreign key elsewhere can name with `key`, when the instance it references can be one of several component types, or a key spanning several lists. See [Key sets](#key-sets).
-
-### Component types
-
-Three component types can be distinguished: simulation, model, and package.
-
-#### Simulation
-
-The simulation is the root of the MODFLOW 6 runtime module hierarchy. A simulation may contain one or more models, organized into one or more solutions. It has no parent (`parent: null`) and no type-specific attributes beyond those shared by all components.
-
-#### Model
-
-A model represents a hydrologic process. Models are managed and solved by the simulation.
-
-##### Type-specific attributes
-
-###### `solution`
-
-`"ims" | "ems" | "sln-ims" | "sln-ems" | null (default: null)`. MF6 supports different solution schemes: implicit solutions (solve systems of coupled equations iteratively) and explicit solutions (used when closed-form solutions are available). A model declares which solution type it requires with the optional `solution` attribute. Solution packages do not redundantly declare which model types they support; compatibility is determined entirely from the model side.
-
-###### `dependent_variable`
-
-`string | null (default: null)`. The dependent variable this model type computes, e.g. `"head"` for GWF. The model's OC package `rtype` string field should also specify this variable's name as a `valid` value.
-
-#### Package
-
-A package is any component that is not a simulation or a model.
-
-##### Type-specific attributes
-
-###### `multi`
-
-`boolean (default: false)`. Indicates that multiple instances of this component may be attached to the same parent component. Components of which multiple instances are allowed are called "multi-packages".
-
-###### `subtype`
-
-Optional discriminator indicating the package's functional role. Several package subtypes may be distinguished: solutions, exchanges, stress packages, advanced packages, and utility packages.
-
-- `"solution"`: provides solving capability for models. Compatibility with a model is determined by the model's `solution` attribute.
-- `"exchange"`: connects two models, enabling them to share boundary conditions or state at their interface. Parent is the simulation.
-- `"stress"`: imposes boundary conditions on a model. Period data is provided per stress period (see [`header.update`](#header) for what a new period block does). Stress packages always declare a `maxbound` integer dimension (the maximum number of boundary entries per stress period) and their period block list carries `shape: ["<=maxbound"]`, an upper bound (see [Bounds](#bounds)).
-- `"advanced"`: an advanced stress package. Differs from `"stress"` in two key ways:
-  1. Solves a continuity equation. Each feature (well, reach, lake cell, UZF cell) internally balances inflows, outflows, and change in storage. Traditional stress packages impose static conditions and do not have an internal water budget. **Note:** advanced packages can act as receivers in the Water Mover (MVR/MVE) package because they have an internal continuity equation to receive diverted water into. Traditional stress packages cannot.
-  2. Has dynamic state variables. Advanced packages compute a dependent variable (e.g., lake stage, well head, reach stage) that is part of the solution. Traditional stress packages use fixed/user-specified values.
-
-  Advanced packages do **not** declare a `maxbound` dimension. Like any other list, a list whose row count is given by a declared or derived dimension carries it as its shape, and one whose length isn't declared in the DFN carries `shape: []`.
-- `"utility"`: an auxiliary package that may be attached to models or packages, such as time series, time-array series, or observations. Utility packages (`utl-*`) are distinguished from primary model input packages by providing configurational or cross-cutting concerns rather than representing a first-class hydrologic process. They may support `multi`.
-
-`subtype: null` (the default) covers packages that don't fall into any named category, such as output control packages.
-
-## Blocks
-
-A block is group of related fields, essentially a product type. Record fields are also product types; the distinction is that a record is a single line in MF6 input files (with one exception; see [Record](#record)), while blocks are multiline constructs delimited by headers, e.g.
-
-```
-begin <block name>
-   field1 value
-   field2 value
-end <block name>
+```text
+modflow_devtools/spec/
+├── logical/
+│   ├── simulation.toml       # Top-level entity graph and model type metadata
+│   ├── roles.toml            # Cross-component role interfaces and implementations
+│   ├── options.toml          # Canonical option catalog (logical/layout/directive/mixed)
+│   └── concepts/             # Concept overrides (~20 files where logical != file layout)
+├── rules/
+│   └── constraints.dl        # Cross-component derived relations and invariants
+└── formats/
+    ├── mf6_files/            # Lean per-file input IDL + schema.json
+    └── mf6_memory/           # Decoupled runtime memory IDL + schema.json
 ```
 
-Blocks are treated differently depending on the structural composition of their top-level fields. The sample above is typical of a block containing configuration options, which is essentially a dictionary mapping field names to values.
+Each downstream consumer reads only the layers it needs:
 
-### Attributes
+- **MODFLOW 6 (`mf6ivar`, IDM)** reads Layer 3a (`formats/mf6_files/`). Input parsing, Fortran IDM tables, and input-guide templates do not carry cross-component validation rules or runtime API catalogs.
+- **`modflowapi` and BMI/XMI clients** read Layer 3b (`formats/mf6_memory/`) together with Layer 1 (`logical/`). For every runtime variable, a client can determine whether it is safe to write, when MF6 overwrites it, what logical quantity it represents, and whether an active layout option changes its interpretation.
+- **FloPy 4 and standalone validators** read all three layers: Layer 3a for parsing, writing, and code generation; Layer 1 for object-model relations, xarray encoding separation, and layout conversions (`RCH` / `RCHA`, `WEL` / `WELG`); Layer 2 for cross-component validation.
 
-#### `name`
+## Layer 1: Logical schema
 
-`string`. Required. The identifier used in `begin <name>` / `end <name>` delimiters in MF6 input files.
+Layer 1 describes the encoding-free domain model of a MODFLOW 6 simulation. About 90% of components have a 1:1 correspondence between their logical fields and their Layer 3a input fields. Rather than duplicating every component definition, Layer 1 defines the simulation-level entity graph, cross-component roles, the canonical option catalog, and concept overrides only where logical structure diverges from file layout. Every other component projects 1:1 from Layer 3a, filtered by option labels.
 
-#### `fields`
+Load Layer 1 with `modflow_devtools.spec.load_logical()`.
 
-`{string: InputField} (default: {})`. The block's fields, in definition order.
+### Simulation graph
+
+`logical/simulation.toml` defines two top-level tables: `entities` and `models`.
+
+Each entry in `[entities.<name>]` declares a node in the simulation graph:
+
+- `singleton`: `bool` (default `false`). Whether at most one instance exists within its owner.
+- `owner`: `string | [string]` (default `[]`). Valid owning entity types. Empty only for `simulation`.
+- `key`: `string | {column, scope} | null` (default `null`). Primary identifier of the entity within its owner.
+- `arrows`: `{string: string}` (default `{}`). Typed references to other entities, either a single entity name (e.g., `model1 = "model"`) or a set target (`models = "set<model>"`).
+- `attrs`: `{string: string}` (default `{}`). Scalar logical attributes owned by the entity (e.g., `exchange_type = "string"`, `feature = "integer"`).
+- `description`: `string | null` (default `null`). Human-readable summary.
+
+The simulation graph contains nine entities: `simulation`, `tdis`, `model`, `exchange`, `solution`, `package`, `spc`, `table`, and `utility`. For example, `exchange` owns `model1` and `model2` arrows directly, even though MODFLOW 6 writes those two model names inside `sim-nam`:
+
+```toml
+[entities.exchange]
+owner = "simulation"
+attrs = { exchange_type = "string" }
+arrows = { model1 = "model", model2 = "model" }
+
+[entities.spc]
+owner = "package"
+attrs = { mixed = "bool" }
+arrows = { flow_package = "package" }
+```
+
+Each entry in `[models.<component>]` records logical model-type metadata (moved out of Layer 3a `*-nam` files):
+
+- `dependent_variable`: `string | null` (default `null`). Computed state variable name (e.g., `"head"` for `gwf-nam`, `"concentration"` for `gwt-nam`, `"temperature"` for `gwe-nam`, `"stage"` for `chf-nam` and `olf-nam`, `null` for `prt-nam`).
+- `solution`: `"sln-ims" | "sln-ems" | null` (default `null`). Required numerical solution type.
+- `discretizations`: `[string]` (default `[]`). Valid discretization package components for the model type (e.g., `["gwf-dis", "gwf-disv", "gwf-disu"]`).
+
+### Roles
+
+`logical/roles.toml` defines cross-component interfaces (roles) used when a reference target can be one of several component types.
+
+Each entry in `[roles.<name>]` specifies:
+
+- `key_kind`: `"index" | "pk" | "ncpl_align" | "obs_dispatch"`. What kind of key the role exposes.
+- `gate_option`: `string | null` (default `null`). Option that must be enabled on a component for it to participate in the role (e.g., `"mover"` for mover roles).
+- `description`: `string | null` (default `null`).
+- `implementations`: `{component: RoleImpl}`. Per-component mapping specifying how each component implements the role.
+
+A `RoleImpl` is written as a shorthand string or an inline table with exactly one source key (`path`, `bound`, or `kind`) and an optional `when` option override:
+
+- `"block.field"` or `{path = "block.field"}`: a local primary-key column (e.g., `"packagedata.ifno"`, `"outlets.outletno"`).
+- `"<=dim"` or `{bound = "dim"}`: 1-based positional indices from `1` to `dim` (e.g., `"<=maxbound"`, `"<=nlakeconn"`, `"<=ngwfnodes"`).
+- `"ncpl"` or `"observations"` (or `{kind = "..."}`): cell-column alignment for layer-array packages (`gwf-rcha`, `gwf-evta`) or observation-type dispatch from `[observations]`.
+
+The five roles in MODFLOW 6 are:
+
+| Role | `key_kind` | `gate_option` | Purpose |
+|---|---|---|---|
+| `mover_provider` | `index` | `mover` | Packages supplying water, mass, or energy to `gwf-mvr`. |
+| `mover_receiver` | `index` | `mover` | Advanced packages receiving diverted water, mass, or energy from `gwf-mvr`. |
+| `bound` | `index` | none | Packages exposing 1-based boundary indices referenced by list-based `utl-spc`. |
+| `layer_array_bound` | `ncpl_align` | none | Layer-array packages (`gwf-rcha`, `gwf-evta`) paired with array-based `utl-spca`. |
+| `observable` | `obs_dispatch` | none | Components declaring observation types dispatched by `utl-obs`. |
+
+### Option catalog
+
+`logical/options.toml` classifies every option field across all MODFLOW 6 components in one canonical catalog.
+
+Each entry in `[options.<name>]` declares:
+
+- `label`: `"logical" | "layout" | "directive" | "mixed"`.
+  - `logical`: changes the physical or mathematical problem solved by MODFLOW 6 (e.g., `newton`, `perched`, `mover`, `surf_rate_specified`).
+  - `layout`: changes only how input data is encoded or stored, without changing the underlying model (e.g., `readasarrays`, `readarraygrid`, `k22overk`, `storagecoefficient`, `modelnames`, `local_xy`).
+  - `directive`: controls output, diagnostics, or runtime I/O behavior without changing the physical solution (e.g., `print_input`, `save_flows`, `obs_filerecord`, `nogrb`).
+  - `mixed`: changes both data encoding and numerical formulation (`head_based` in `gwf-csub`).
+- `attributes`: `["schema" | "binding", ...]` (default `[]`). Orthogonal structural flags: `schema` marks options that switch other fields on via `when` (e.g., `boundnames`, `surf_rate_specified`); `binding` marks options that attach child files or activate cross-component bindings (e.g., `mover`, `obs_filerecord`, `ts_filerecord`).
+- `stage`: `"none" | "constant" | "edit" | "run"` (default `"none"`). When a derived value controlled by this option can be resolved: `constant` (class-level), `edit` (static inputs available before running MF6, such as `k22overk` or `storagecoefficient`), or `run` (depends on simulated state, such as `local_z` or `auxmultname`). A `layout` option cannot have `stage = "run"`.
+- `overrides`: `{component: {label, attributes, stage, notes}}` (default `{}`). Per-component overrides when the same option name plays a different role on a specific component.
+- `notes`: `string | null` (default `null`).
+
+Tools use `options.toml` to separate logical model data from layout/directive encoding metadata (for example, placing `logical`/`mixed` options in xarray `Dataset.attrs` and `layout`/`directive` options in `Dataset.encoding`, or ignoring `layout`/`directive` options during logical equivalence comparisons).
+
+### Logical concepts
+
+`logical/concepts/*.toml` contains ~20 concept files covering component families where logical semantics differ from per-file input layout:
+
+- Variant families sharing one logical concept (`recharge` for `gwf-rch`/`gwf-rcha`, `evap` for `gwf-evt`/`gwf-evta`, `spc` for `utl-spc`/`utl-spca`, grid-array stress pairs `chd`/`chdg`, `drn`/`drng`, `ghb`/`ghbg`, `riv`/`rivg`, `wel`/`welg`).
+- Cross-component or static layout encodings (`npf` for `k22overk`/`k33overk` spanning `utl-tvk`, `sto` for `storagecoefficient` spanning `utl-tvs`, `mvr` for `modelnames`, `csub`, `dfw`, `prt_prp`, `prt_oc`, `solver`).
+- Advanced packages with feature-keyed settings (`lak`, `maw`, `sfr`, `uzf`).
+
+Each concept file declares:
+
+- `name`: unique concept identifier.
+- `entity`: entity name from `simulation.toml` (default `"package"`).
+- `period_representation`: `"snapshot" | "per_array" | "delta" | "sparse_table" | null`. Logical time-varying representation.
+- `variants`: list of `VariantLens` entries (`component`, optional `discriminator` option, `lens_kind` in `syntactic | cross_component | computed | partial`, and `partial_conditions` stating when a lossless round trip to that variant is valid).
+- `derived_attrs`: list of `DerivedAttr` entries (`name`, `stage`, optional `option`, `depends_on`, `description`).
+- `layout_lenses`: list of `LayoutOptionLens` entries (`option`, `lens_kind`, `stage`, `spans_components`, `description`).
+
+Every concrete component belongs to at most one concept. Calling `logical.resolve(file_specs)` produces a `LogicalComponent` for every component in `file_specs`, mapping each to its entity, concept (if any), roles, and partitioned option lists (`logical_options`, `layout_options`, `directive_options`, `mixed_options`).
+
+### Cross-layer validation
+
+`validate_logical(logical, file_specs)` and `check_logical_strict(logical, file_specs)` verify structural consistency between Layer 1 and Layer 3a:
+
+- Every non-`developmode` option field across all components exists in `logical/options.toml`.
+- Every `File.hosts` entry in Layer 3a names a declared attribute, arrow, or key on the target entity in `simulation.toml` and a sibling column in the enclosing record.
+- Every `RoleImpl` references an existing component, a valid local `block.field` primary key or visible dimension, and a valid `gate_option` on that component.
+- Every concept variant names a valid component and every `layout_lenses` option has label `layout` or `mixed`.
+
+## Layer 2: Relational constraints
+
+Layer 2 (`modflow_devtools/spec/rules/`) expresses cross-component relations and simulation-wide invariants in a small, non-Turing-complete Datalog subset (`constraints.dl`). Every rule is statically type-checked against Layer 1 and Layer 3a and compiles mechanically to SQLite `STRICT` tables and views.
+
+### Rule language
+
+A `.dl` file consists of comments (`% ...`), optional rule metadata annotations, and Horn clauses of the form:
+
+```prolog
+head(x, y) :- body_lit_1, body_lit_2, ... .
+```
+
+The subset supports:
+
+- **Positive atoms**: `pred(t1, t2, ...)` where each term is a variable (`x`), wildcard (`_`), string literal (`"gwf-mvr"`), integer literal (`0`), or float literal (`0.0`).
+- **Stratified negation**: `!pred(t1, t2, ...)`. Cycles through negation are rejected statically.
+- **Comparisons**: `x = y`, `x != y`, `x < y`, `x <= y`, `x > y`, `x >= y`.
+- **Set membership**: `x in {"exg-gwfgwt", "exg-gwfgwe"}`.
+- **Linear recursion**: a predicate may depend on itself positively (such as `sfr_reaches` for reachability and cycle detection), compiled to SQL `WITH RECURSIVE` CTEs.
+- **Range restriction (safety)**: every head variable and every variable inside a negated atom, comparison, or `in` test must be bound by a positive atom in the same rule body.
+
+No arithmetic functions, aggregations, user-defined functions, or side effects are permitted, so evaluation always terminates.
+
+### Rule metadata
+
+Error predicates (conventionally named `err_*`) carry annotations immediately preceding the first rule defining the predicate:
+
+```prolog
+@severity error
+@kind K7
+@message "Exchange {exg} references unknown model {m}"
+err_exchange_unknown_model(exg, m) :-
+    exchange_model(exg, m),
+    !model(m, _, _).
+```
+
+- `@severity`: `"error"` or `"warning"`.
+- `@kind`: constraint category tag (`K5` option coherence, `K7` cross-component references, `K8` co-occurrence and cross-component consistency, `K10` geometry and graph structure).
+- `@message`: format template whose `{var}` placeholders must match the head variables of the predicate.
+
+### Base predicates and derived relations
+
+`build_rule_schema(logical, file_specs)` defines the fixed schema of base tables (EDB predicates) with typed columns (`text`, `int`, `real`):
+
+- **Spec-derived metadata tables** (seeded once from Layer 1 and Layer 3a): `role_impl`, `model_type_spec`, `model_dis_type`, `exchange_type_spec`, `apt_component`, `obs_form`.
+- **Simulation instance tables** (populated from a simulation): `model`, `exchange`, `solution`, `solution_model`, `package`, `pkg_option`, `pkg_dim`, `model_grid_dim`, `hpc_partition`, `cxs_ref`, `ssm_source`, `ssm_fileinput`, `spc_entry`, `mvr_pkg`, `mvr_period`, `obs_entry`, `sfr_conn`, `cell_geom`, `cell_prop`, `dis_cell`, `bound_cell`.
+
+From these base tables, `constraints.dl` derives graph relations once and reuses them across all checks:
+
+- `flow_model(tm, fm)`: pairs a transport model `tm` with its flow model `fm` via `exg-gwfgwt` or `exg-gwfgwe`.
+- `exchange_model(exg, m)`: either endpoint model of an exchange.
+- `mvr_model(mvr_owner, m)`: models visible to a mover (the owning model, or both models of an owning exchange).
+- `plays_role(owner, p, role)` and `mover_enabled(m, p)`: dynamic role membership checked against `role_impl` and `pkg_option`.
+- `apt_paired(tm, fp)`: whether flow package `fp` has an advanced transport package paired with it in `tm`.
+- `sfr_reaches(m, p, a, b)`: transitive downstream reachability in SFR networks.
+
+The rules check simulation graph integrity, SSM/SPC pairing and mutual exclusion, MVR package/mover/provider/receiver validity, all `utl-obs` target/type/ID/boundname checks, K5 option coherence, K8 co-occurrence (`MVR` with `MVT`/`MVE`, `LKT`/`SFT`/`MWT`/`UZT` with their flow counterparts, exchange grid agreement), and K10 geometry and SFR acyclicity.
+
+### Static checking and SQLite compilation
+
+- `load_rules()` parses `constraints.dl` into a `RuleProgram`.
+- `analyze_rules(program, schema)` / `check_rules_strict(program, schema)` verify arity, column types, range restriction, stratified negation, recursion safety, and `@message` placeholders. This catches join typos and schema drift at spec-build time rather than silently returning empty views at runtime.
+- `compile_sqlite_ddl(program, schema)` generates `STRICT`, `COLLATE NOCASE` SQLite DDL for all base tables and derived views (with `WITH RECURSIVE` for recursive predicates).
+- `component_ddl(component, file_specs)` generates per-component SQLite `STRICT` table DDL directly from a Layer 3a component definition.
+- `create_sqlite_db(program, schema, logical, file_specs)` creates an in-memory SQLite database pre-seeded with the spec metadata tables.
+- `evaluate_sqlite(conn, program)` queries all `err_*` views and returns typed `RuleViolation` records; `diagnose_views(conn, program)` reports row counts per view for coverage diagnostics.
+
+## Layer 3a: Input-file encoding IDL
+
+Layer 3a (`modflow_devtools/spec/formats/mf6_files/`) is a lean per-file encoding IDL for MODFLOW 6 ASCII and binary input files. It contains only what parsers, writers, code generators, `mf6ivar`, and IDM need to read, write, and render a component file.
+
+Cross-component foreign keys, role declarations (`keys`), prose `RULES`, parameter passing (`params`, `File.args`), model-type metadata (`solution`, `dependent_variable`), and runtime memory catalogs (`memory`, `runtime_dims`) do not appear in Layer 3a; they live in Layers 1, 2, and 3b.
+
+### Components
+
+A component definition has type `"simulation"`, `"model"`, or `"package"`.
+
+#### Shared attributes
+
+- `type`: `"simulation" | "model" | "package"`. Required.
+- `name`: `string`. Required. Hyphenated stem (e.g., `"sim-nam"`, `"gwf-chd"`).
+- `blocks`: `{string: Block} | null` (default `null`). Input blocks in file order.
+- `parent`: `null | "*" | string | [string]` (default `null`). Valid parent components.
+  - `null`: root only (`simulation`).
+  - `"*"`: any parent component.
+  - A selector string or list of terms naming component types (`"simulation"`, `"model"`, `"package"`), subtypes (`"solution"`, `"exchange"`, `"stress"`, `"advanced"`, `"utility"`), or concrete component names (e.g., `"gwf-nam"`).
+- `ftype`: `string | null` (default `null`). File-type token in name files and file records (e.g., `"GWF6"`, `"DIS6"`, `"RCH6"`, `"GWF6-GWF6"`). Variants share their base component's token (`gwf-rch` and `gwf-rcha` both use `"RCH6"`; MF6 distinguishes them by `READASARRAYS`/`READARRAYGRID`). `null` only for `sim-nam`.
+- `developmode`: `bool` (default `false`). Marks unreleased components allowed only in develop-mode builds. If a model sets `developmode = true`, its exchanges and exclusive packages must also set it.
+- `schema_version`: `string | null` (default `null`). Layer 3a schema version (`CURRENT_FILE_SPEC_VERSION`). All non-null versions in a loaded `Mf6FileSpecs` must agree.
+- `dims`: `{string: InputDim} | null` (default `null`). Named parse-time dimensions resolvable from input fields. See [Dimensions](#dimensions).
+- `observations`: `{string: ObservationField} | null` (default `null`). Observation types accepted in an attached `utl-obs` file, keyed by lower-case observation type name. Each entry is an untagged field describing the ID (and optional ID2) tokens following the observation type.
+
+#### Component types
+
+- **Simulation** (`type = "simulation"`): root of the file hierarchy (`parent = null`).
+- **Model** (`type = "model"`): hydrologic process model name file (e.g., `gwf-nam`, `gwt-nam`). Model-level logical metadata (`solution`, `dependent_variable`, `discretizations`) lives in Layer 1 (`logical/simulation.toml`).
+- **Package** (`type = "package"`): any other input component. Adds two package-specific attributes:
+  - `multi`: `bool` (default `false`). Whether multiple instances may attach to the same parent.
+  - `subtype`: `"solution" | "exchange" | "stress" | "advanced" | "utility" | null` (default `null`). Functional grouping used by `parent` selectors, `File.component` selectors, and code generation.
+
+### Blocks
+
+A block represents a `BEGIN <name>` / `END <name>` section in an MF6 input file.
+
+#### Attributes
+
+- `name`: `string`. Required. Block delimiter name.
+- `fields`: `{string: InputField}` (default `{}`). Fields in definition order.
+- `header`: `BlockHeader | null` (default `null`). Present when a token attaches to the `BEGIN` line (e.g., `BEGIN PERIOD <iper>`), which means the block may repeat (`Block.repeats` is `true` iff `header` is not `null`).
+- `write_if_empty`: `bool` (default `false`). Whether a writer must emit an empty `BEGIN`/`END` block when all fields are absent (for example, `options` on components where MF6 expects the block).
+
+A block's optionality is derived: a block is optional if and only if all of its fields are optional.
 
 #### `header`
 
-`BlockHeader | null (default: null)`. Wraps a field (`header.field`) whose token attaches directly to the block's `begin <name>` line instead of appearing as a body row, e.g. `BEGIN PERIOD <iper>`. Its presence means the block may appear multiple times, each occurrence labeled by the header field's value (`Block.repeats` is `True` iff `header is not None`). The canonical repeating block is the period block, whose header field is the stress period number `iper`.
+`BlockHeader` specifies the header token and how repeated occurrences behave across gaps and empty blocks:
 
-Unlike `fields`, which is a `{string: InputField}` mapping keyed by field name, `header.field` holds a single `InputField` directly since there is at most one per block.
+- `field`: `InputField`. Required. The token appended to the `BEGIN <name>` line (e.g., `iper` with `index = true`, or `group_num` without `index`).
+- `persistence`: `"none" | "replace" | "per_array" | "per_setting"` (default `"none"`). Defines how values carry forward across stress periods or repeated blocks:
+  - `"none"`: occurrences do not fill forward across missing headers (`solutiongroup`, `utl-obs` `continuous`, `utl-tas` `time`).
+  - `"replace"`: each present period block replaces the entire prior period state (list-based stress packages, `gwf-hfb`, `gwf-csub`, `gwf-mvr`, `prt-prp`, output control).
+  - `"per_array"`: each present period block updates only the named arrays it contains (`READASARRAYS` and `READARRAYGRID` packages).
+  - `"per_setting"`: each present period block updates only the named settings or addressed rows it contains (advanced packages, `utl-spc`, `utl-tvk`, `utl-tvs`, `*-sto`).
+- `empty_clears`: `bool` (default `false`). Whether an explicit empty block (`BEGIN PERIOD k` / `END PERIOD`) clears active state.
+  - `true` for `"replace"` blocks and for `READARRAYGRID` (`"per_array"`) packages (`gwf-chdg`, `gwf-welg`, etc.).
+  - `false` for `"none"`, `"per_setting"`, and `READASARRAYS` (`"per_array"`) packages (`gwf-rcha`, `gwf-evta`, `utl-spca`).
 
-`header.fill_forward` (`bool`, default `False`) says whether a *missing* occurrence means "reuse the prior occurrence's values" — `True` only for the period block. It's a Fortran-level fact verified per block against MF6 source, not inferred from the header field's type — `solutiongroup`'s `group_num` and `period`'s `iper` are both `Integer`, but only the latter fill-forwards.
+When a repeating period block holds a single list field, that list is uniformly named `stress_period_data`.
 
-`header.update` (`"replace" | "merge" | null`, default `null`) says what a *present* occurrence means. It requires `fill_forward`, and `null` means not stated. It doesn't follow from a package's `subtype`: `utl-spc` is a utility package that merges, and `gwf-rcha` is a stress package that merges.
+#### Field ordering
 
-- `"replace"`: the block is the complete new state. Anything it doesn't list is gone, and an empty block clears everything. Stress packages' lists do this, as do `gwf-hfb`, `gwf-csub`, `gwf-mvr`, `prt-prp` and output control.
-- `"merge"`: the block updates only what it names, and everything else keeps its last value. What it names depends on the block's form, so a merge block must have a non-list field, or a list whose rows lead with an address: an [`index`](#index) integer or a `cellid`. A union item has an address if every arm does.
+Within a block, tagged fields must precede untagged fields. Tagged fields may appear in any order in an input file; untagged fields must appear in definition order. An untagged list has no leading keyword, so it must be the last field in its block and a block may contain at most one untagged list. A tagged list (whose item begins with a static or dynamic keyword) may appear anywhere among tagged fields.
 
-| Merge block | Named by | Components |
-|---|---|---|
-| keystring list | (address, setting): `STATUS` for an SFR reach doesn't reset its `INFLOW` | every advanced package except `gwf-uzf`; `utl-spc`, `utl-tvk`, `utl-tvs` |
-| plain list | the row, by address | `gwf-uzf` |
-| arrays | the field | `readasarrays` and `readarraygrid` packages |
-| scalar | the field; an empty block leaves it as it was | `gwf-sto`, `chf-sto`, `olf-sto`, `swf-sto` |
+### Fields
 
-**Grid arrays are an exception.** In a `readarraygrid` package (`gwf-welg`, e.g.), the first array in a block sets the active cells, by its non-`DNODATA` values. A field the block omits keeps its values *by position* among the active cells, not by cell, so omitting one is only meaningful if the active cells don't change: an AUX-only block that moves a well's cell moves its `q` too. An empty block clears everything (`Mf6FileGridArray.f90:168-178`, `252-268`). In a `readasarrays` package, an omitted field simply keeps its values, and an empty block changes nothing.
+Every field is a tagged union discriminated by `type`.
 
-A header field may set [`index`](#index) like any integer field. The period block's `iper` does, so a consumer reads `BEGIN PERIOD 1` as period 0. `solutiongroup`'s `group_num` doesn't: it's a label, not a position.
+#### Shared attributes
 
-An `Integer` header is inherently a sequential key: `group_num` and `iper` are both documented as monotonically increasing across occurrences, whether or not they fill forward. Only the meaning of a *gap* in that sequence varies — which is what `fill_forward` distinguishes.
+- `name`: `string`. Required.
+- `type`: `"keyword" | "string" | "integer" | "double" | "cellid" | "file" | "array" | "record" | "union" | "list"`. Required.
+- `longname`: `string | null` (default `null`). Descriptive name for NetCDF and documentation.
+- `description`: `string | null` (default `null`). Detailed description.
+- `optional`: `bool` (default `false`). Whether the field may be omitted. Combined with `when`, `optional = false` means required whenever the gating option is set, and `optional = true` means allowed only when the gating option is set.
+- `when`: `string | null` (default `null`). Local option identifier in the component's `options` block that switches this field on (or on an observation field, an option on the component declaring the observation).
+- `default`: `Any | null` (default `null`). Optional default value.
+- `developmode`: `bool` (default `false`). Feature flag for unreleased fields.
+- `netcdf`: `bool` (default `false`). Whether the field may be supplied via NetCDF input.
+- `tagged`: `bool` (default `true`). Whether the field begins with its own keyword token in the input file. Derived (never declared) on `keyword` (always `true`), `record` (whether its first field is tagged or a dynamic keyword), `union` (whether every arm is tagged), and `list` (whether its item is tagged).
+- `deprecated`: `string | null` (default `null`). MF6 version in which the field was deprecated.
+- `removed`: `string | null` (default `null`). MF6 version in which the field was removed.
 
-When a fill-forward block holds a single field and that field is a list, the list is named `stress_period_data`, in every component. v1 names it per package (`perioddata`, `lakeperioddata`, `reachperioddata`, ...); OC's is synthesized from sibling records. The name never appears in an input file. A fill-forward block with several fields, such as the grid-based packages' named arrays (`recharge`, `irch`, ...), keeps its field names, and so do blocks that don't fill forward (e.g. TDIS's and ATS's `perioddata`).
+#### Scalars
 
-A block has no explicit `optional` attribute. Its optionality is derived from its fields: a block is optional if and only if all of its fields are optional (vacuously true for an empty block).
+##### `keyword`
 
-### Field ordering
+Boolean flag represented by keyword presence.
 
-Field order within a block can be significant.
+- `aliases`: `[string]` (default `[]`). Alternative spellings accepted by MF6.
 
-Tagged fields must precede untagged fields. Fields that don't begin with a keyword (i.e., `tagged: false`) must come after all tagged fields. Among tagged fields, relative order is unconstrained. Untagged fields must appear in the same order of appearance as in the definition.
+##### `string`
 
-**Note:** a list's `tagged` is derived from its `item`, never declared (see [`tagged`](#tagged) and [List](#list)). An **untagged** list's item type begins with a value, so its items have no keyword delimiter; once a parser reaches an untagged list, it must continue to read lines as list items until the block's end tag. Therefore an untagged list must be the last field in its block and a block may have at most one untagged list. A **tagged** list's item type begins with a keyword, so a parser can recognize its items anywhere in the block, like any other tagged field: it may appear anywhere among the block's tagged fields, and a block may have any number of them. No other field in the block may begin with one of a tagged list's item keywords. For a list whose item begins with a dynamic keyword (see [List](#list)), this can only be checked at runtime: no value of the key's `fk` target may be the keyword of another field in the block.
+- `valid`: `[string] | null` (default `null`). Permitted enumeration values.
+- `case_sensitive`: `bool` (default `false`). Preserves case instead of MF6's default uppercasing.
+- `time_series`: `bool` (default `false`). Accepts a time-series name referencing `utl-ts`.
+- `pk`: `PrimaryKey | null` (default `null`). Local primary key of a list item record.
+- `fk`: `ForeignKey | null` (default `null`). Local foreign key (see [Local primary and foreign keys](#local-primary-and-foreign-keys)).
+- `dynamic`: `bool` (default `false`). Marks the first untagged string of a record as a dynamic keyword whose valid keywords come from its local `fk` target (e.g., `options.auxiliary` in `gwf-rcha`).
 
-## Fields
+##### `integer`
 
-A field is conceptually a [union](https://en.wikipedia.org/wiki/Tagged_union) of concrete data types, discriminated by a `type` attribute. A field consists of a set of attributes, some shared, some type-specific.
+- `valid`: `[int] | null` (default `null`). Permitted integer values.
+- `time_series`: `bool` (default `false`). Accepts a `utl-ts` time-series name.
+- `index`: `bool | "signed"` (default `false`). Marks 1-based file indices translated to 0-based indices in Python. `"signed"` indicates a 1-based magnitude with a separate sign (e.g., SFR reach connections).
+- `pk`: `PrimaryKey | null` (default `null`). Local primary key of a list item record.
+- `fk`: `ForeignKey | null` (default `null`). Local foreign key or local bound (`<=dim`).
+- `allow_zero`: `bool` (default `false`). Requires `index = true` and an `fk`; allows `0` to mean "no row" (e.g., `gwf-lak` `outlets.lakeout`, `gwf-uzf` `packagedata.ivertcon`).
 
-Field definitions are not entirely self-contained. Some fields may refer to other fields, in the same component or in another. There are two cases of this:
+##### `double`
 
-- array dimensions
-- primary/foreign keys
+- `time_series`: `bool` (default `false`). Accepts a `utl-ts` time-series name.
 
-These cases are associated with type-specific attributes described below.
+##### `cellid`
 
-### Shared attributes
+Grid cell reference consisting of `ncelldim` 1-based integers (layer/row/column for DIS, layer/cell2d for DISV, node for DISU). Valid only as a column in a list item or in an observation field.
 
-There is a core set of attributes shared by all field types:
+- `model`: `"model1" | "model2" | null` (default `null`). Which model's grid determines `ncelldim`.
+  - `null`: the component's own model.
+  - `"model1"` or `"model2"`: the first or second endpoint model of an exchange (`Exchange.model1` / `Exchange.model2` in Layer 1). Required on all cellids in exchange components and used by `gwf-gnc` (which maps both to the owning model when attached to a single model).
+- `allow_zero`: `bool` (default `false`). Allows all-zero cellids to mean "no cell" (`gwf-sfr` `packagedata.cellid`, `gwf-gnc` `cellidsj`).
 
-- `name`
-- `type`
-- `longname`
-- `description`
-- `optional`
-- `when`
-- `default`
-- `developmode`
-- `netcdf`
-- `tagged`
+##### `file`
 
-#### `name`
+Path to an external input or output file. Leading keywords (such as `OBS6` or `TAB6`) are sibling `keyword` fields in an enclosing `record`.
 
-`string`. Required.
-
-#### `type`
-
-Required. One of:
-
-- `keyword`
-- `integer`
-- `double`
-- `cellid`
-- `array`
-- `string`
-- `file`
-- `record`
-- `union`
-- `list`
-
-#### `longname`
-
-`string | null (default: null)`. A longer, more descriptive name. From the [NetCDF conventions](https://docs.unidata.ucar.edu/nug/current/attribute_conventions.html#long_name). May contain spaces.
-
-#### `description`
-
-`string | null (default: null)`. A detailed description of the field.
-
-#### `optional`
-
-`boolean (default: false)`. Indicates that the field is not mandatory and may be omitted. May be applied to both composite and scalar fields. On a field with a `when`, it says whether the field may be omitted when its option is set.
-
-#### `when`
-
-`string | null (default: null)`. The name of a keyword in the component's `options` block that switches the field on. The field is absent from the input unless that keyword is set. With `optional`:
-
-- `optional = false`: the field is present if and only if the option is set. `gwf-evt`'s `petm0` column is read only, and then always, when `SURF_RATE_SPECIFIED` is set.
-- `optional = true`: the field is absent unless the option is set, and may still be omitted when it is. A `boundname` column is switched on by `BOUNDNAMES`, but a row may leave it out. `gwf-maw`'s `angledata` list is the same for a whole block: it needs `NON_VERTICAL_WELLS`, which doesn't need it.
+- `direction`: `"in" | "out"`. Required.
+- `mode_keyword`: `bool` (default `true`). Whether `FILEIN` or `FILEOUT` precedes the path.
+- `component`: `string | [string] | null` (default `null`). Target component selector for input files (`direction = "in"`).
+- `component_ftype`: `string | null` (default `null`). Sibling `string` field naming the target component's `ftype` token (e.g., `mtype`, `exgtype`, `ftype`).
+- `hosts`: `{string: string} | null` (default `null`). Maps logical attribute or arrow names of the child entity (from Layer 1 `simulation.toml`) to sibling columns serialized on this parent binding row:
 
 ```toml
-[petm0]
-type = "double"
-tagged = false
-when = "surf_rate_specified"
+# sim-nam: Exchange.(model1, model2) serialized on the EXCHANGES row
+[blocks.exchanges.fields.exchanges.item.fields.exgfile]
+type = "file"
+direction = "in"
+mode_keyword = false
+component = "exchange"
+component_ftype = "exgtype"
+hosts = { model1 = "exgmnamea", model2 = "exgmnameb" }
 
-[boundname]
-type = "string"
-tagged = false
-optional = true
-when = "boundnames"
+# gwt-ssm: Spc.(flow_package, mixed) serialized on the FILEINPUT row
+[blocks.fileinput.fields.fileinput.item.fields.spc6_filename]
+type = "file"
+direction = "in"
+component = ["utl-spc", "utl-spca"]
+hosts = { flow_package = "pname", mixed = "mixed" }
 ```
 
-A field with a `when` renders in brackets, like an optional one, e.g. `[<petm0>]`.
+`hosts` unifies all seven split-file bindings in MODFLOW 6: `sim-nam` (`models`, `exchanges`, `solutiongroup`), model name files (`packages`), `gwt-ssm`/`gwe-ssm` (`fileinput`), `gwf-lak` (`tables`), and `gwf-sfr` (`crosssections`, `period`).
 
-A [key set](#key-sets) may have a `when` too, which switches the component's part in a role on or off in the same way.
+#### Composites
 
-On an [observation](#observations) field, `when` names an option of the component declaring the observation, which is the observation's target, not of `utl-obs`. An observation can name a boundary only if its target sets `BOUNDNAMES`, so a `boundname` form has `when = "boundnames"`, and a component with no such option, like `gwf-chdg`, doesn't offer one.
+##### `array`
 
-This is about whether a field is present at all, not how many values it holds. A column sized by another field, like `aux` (one value per auxiliary variable), uses `shape` instead, and a size of 0 means it's absent.
+Homogeneous scalar array.
 
-#### `default`
+- `dtype`: `"keyword" | "integer" | "double" | "string" | "cellid"`. Required.
+- `shape`: `[string]` (default `[]`). Dimension expressions listed fastest-varying first (e.g., `["ncol", "nrow", "nlay"]`). Empty means a 1D self-sizing array.
+- `time_series`: `bool` (default `false`). Accepts a `utl-tas` time-array series name.
+- `layered`: `bool` (default `false`). Accepts the MF6 `LAYERED` keyword.
+- `index`: `bool | "signed"` (default `false`). Valid when `dtype = "integer"`.
+- `fk`: `ForeignKey | null` (default `null`). Strictly local `block.field` reference for integer or string arrays.
+- `model`, `allow_zero`: valid when `dtype = "cellid"`, applying to each element.
 
-The field's default value. Only relevant for optional fields. TODO: determine whether to keep. MF6 doesn't read DFN defaults, only flopy does. MF6 implements defaults internally, so care must be taken to keep DFNs in sync, or maybe IDM could read the default from the DFNs.
+An inline array inside a record whose length varies per row (self-sizing, sized by a sibling field, or sized by a local row-level lookup) must be the rightmost field of the record.
 
-A list's default value is interpreted as a single element. This allows consumers to broadcast the value to arbitrary shapes.
+##### `record`
 
-#### `developmode`
+Single-line product type (except when a dynamic keyword precedes a `READARRAY`-format array).
 
-`boolean (default: false)`. Feature flag indicating that the field is not released yet, only allowed in develop mode builds.
+- `fields`: `{string: Scalar | Array | Record | Union}`. Required.
 
-#### `netcdf`
+##### `union`
 
-`boolean (default: false)`. Marks a field that can appear in NetCDF input files.
+Sum type. Cannot nest another union as an arm.
 
-#### `tagged`
+- `arms`: `{string: Scalar | Array | Record}`. Required. Tagged when every arm is tagged; untagged unions try arms in declaration order.
 
-`boolean (default: true)`. Whether the field begins with a keyword in input files. On a scalar or an array, it says whether the field's own name precedes its value, e.g. `MAXBOUND <maxbound>`. Other types derive it, so it is never declared on them:
+##### `list`
 
-- A keyword always begins with itself, so it is always tagged.
-- A record is tagged if its first field is, or is a dynamic keyword (see [`dynamic`](#dynamic)).
-- A union is tagged if every arm is, so that the keyword picks the arm. This is a tagged union in the type-theory sense. An untagged union has an arm that begins with a value instead.
-- A list is tagged if its item is (see [List](#list)).
+1D collection of records or unions (cannot contain another list).
 
-A composite never begins with its own name. A keyword before a composite is a field of an enclosing record, e.g. `gwf-oc`'s `SAVE <rtype> <ocsetting>`, where `ocsetting` is a union.
-
-### Scalars
-
-Scalar fields define a single value.
-
-#### Keyword
-
-Type `keyword`. Represents a boolean choice. In input files, the presence of a keyword indicates true, its absence false.
-
-##### Type-specific attributes
-
-###### `aliases`
-
-`[string] (default: [])`. Other spellings MF6 accepts for the keyword.
-
-#### String
-
-Type `string`.
-
-##### Type-specific attributes
-
-###### `valid`
-
-`[string] | null`. Permitted values (enumeration constraint). Empty list is treated as absent.
-
-###### `case_sensitive`
-
-`boolean (default: false)`. Indicates that the string's case must be preserved. The MF6 parser uppercases strings by default.
-
-###### `time_series`
-
-`boolean (default: false)`. Marks fields where the parser accepts either a string literal or a time-series name (referencing a `utl-ts` object).
-
-###### `pk`
-
-`boolean | {scope} (default: false)`. Marks this scalar as the primary key of its containing list's item record: no two rows share a value. Valid only on integer or string scalars that are columns in a list item record. At most one column per list item may be marked pk. `true` for an unscoped key; `{ scope = "<column>" }` for a key unique only within another column's value (see [Scoped keys](#scoped-keys)).
-
-###### `fk`
-
-`string | {path, scope} | {path, rule} | {key, scope} | {key, rule} | null (default: null)`. Marks this scalar as a foreign key. Valid only on integer or string scalars that are columns in a list item record. One of:
-
-- a hierarchical path, `"block.field"` or `"component.block.field"`, naming the target `pk` column, or, for a scoped reference, a table `{ path = "<path>", scope = "<column>" }` (see [Scoped keys](#scoped-keys)). A string's path may also name a string array, whose entries are then the valid values (e.g. `"options.auxiliary"`);
-- a table `{ key = "<name>", scope = "<column>" }`, naming a key set of the instance the scope picks (see [Key sets](#key-sets)).
-
-In either table, a `rule` may take the place of the `scope` (see [Rules](#rules)).
-
-See "Primary/foreign keys".
-
-###### `dynamic`
-
-`boolean (default: false)`. Marks this string as a **dynamic keyword**: its value is itself a keyword, one of the keys its `fk` names, so a record it begins is keyword-led (see [List](#list)). Requires `tagged: false` and an `fk` that is a plain path (no scope or rule), and is valid only on a record's first field. Its keywords must be known before its line is read, so they can't depend on a scope later on the line, or on a rule. This is a fact about the input grammar, separate from `fk`, which only says what the value references. A leading untagged string with an `fk` is otherwise data: for example, `utl-hpc`'s `partitions` rows begin with a model name, an `fk` to `sim-nam.models.mname`, but are an untagged table.
-
-#### Integer
-
-Type `integer`.
-
-##### Type-specific attributes
-
-###### `valid`
-
-`[integer] | null`. Permitted values (enumeration constraint). Empty list is treated as absent.
-
-###### `time_series`
-
-`boolean (default: false)`. Marks fields where the parser accepts either a numeric literal or a time-series name (referencing a `utl-ts` object). Not inferable from structural type. Also appears on array fields (where it references a `utl-tas` object instead). Note that `utl-tas` currently only works with layered arrays, not full-grid arrays, though generalizing has been considered.
-
-###### `index`
-
-`boolean | "signed" (default: false)`. Marks this scalar's value as a 1-based index requiring MF6's 1-based (file) <-> 0-based (Python) translation on read/write. A pure serialization fact, orthogonal to `pk`/`fk`: it does not claim the value identifies or points at a list row, only that it needs the numeric-base conversion. Not valid on `String` scalars — such fields (e.g. dynamic, name-resolved identifiers) never need this conversion.
-
-`"signed"` marks a signed index: the value's magnitude is the 1-based index, and its sign carries a separate meaning, which only the field's description defines. There is no 0-based signed equivalent (index 0 has no negative), so a consumer must keep the sign apart from the magnitude rather than translate the value as a whole. A `fk` on a signed index applies to the magnitude.
-
-###### `pk`
-
-`boolean | {scope} (default: false)`. Marks this scalar as the primary key of its containing list's item record: no two rows share a value. Valid only on integer or string scalars that are columns in a list item record. At most one column per list item may be marked pk. `true` for an unscoped key; `{ scope = "<column>" }` for a key unique only within another column's value (see [Scoped keys](#scoped-keys)).
-
-###### `fk`
-
-`string | {path, scope} | {path, rule} | {key, scope} | {key, rule} | null (default: null)`. Marks this scalar as a foreign key. Valid only on integer or string scalars that are columns in a list item record. A hierarchical path, `"block.field"` or `"component.block.field"`, naming the target `pk` column, or, for a scoped reference, a table `{ path = "<path>", scope = "<column>" }` (see [Scoped keys](#scoped-keys)), or a table `{ key = "<name>", scope = "<column>" }` naming a key set of the instance the scope picks (see [Key sets](#key-sets)). In either table, a `rule` may take the place of the `scope` (see [Rules](#rules)). On an `index` column, it may instead be a bound `"<=dim"`, any index from 1 to `dim`. See "Primary/foreign keys".
-
-###### `allow_zero` (integer)
-
-`boolean (default: false)`. Whether the `fk` may give 0 to reference no row. Requires an `fk` and `index: true`: no 1-based index is 0, so 0 can't name a row. MF6 allows it on `gwf-lak`'s `outlets.lakeout`, for an outlet discharging out of the model, and `gwf-uzf`'s `packagedata.ivertcon`, for a cell with no UZF cell below it. As for a [cellid](#allow_zero), this is not [`optional`](#optional): the 0 is still written. In memory, where indices are 0-based, a consumer must keep "no row" distinct from the first row.
-
-#### Double
-
-Type `double`.
-
-##### Type-specific attributes
-
-###### `time_series`
-
-`boolean (default: false)`. Marks fields where the parser accepts either a numeric literal or a time-series name (referencing a `utl-ts` object). Not inferable from structural type. Also appears on array fields (where it references a `utl-tas` object instead). Note that `utl-tas` currently only works with layered arrays, not full-grid arrays, though generalizing has been considered.
-
-#### CellID
-
-Type `cellid`. A grid cell reference, resolved against the grid (DIS/DISV/DISU) it refers to: `ncelldim` integers, the cell's components (layer, row, column for DIS; layer, cell2d for DISV; node for DISU). Its width is a property of the type, the `ncelldim` of that grid, so it has no shape; `ncelldim` is never resolved as a dim in the component's own scope. A cellid is always 1-based in the file, so it has no `index` attribute. Several cellids are an [array](#array) with `dtype` `"cellid"`.
-
-A cellid is only valid as a column in a list item, where each row names its cell(s), or in an [observation](#observations) field, which reads like one. It renders as `<name(ncelldim)>`.
-
-##### Type-specific attributes
-
-###### `model`
-
-`"1" | "2" | null (default: null)`. Which model's grid the cellid refers to: `null` for the grid of the component's own model; `"1"` or `"2"` for the grid of the first or second model of the enclosing context, i.e. `EXGMNAMEA` or `EXGMNAMEB` under an exchange. Under a single model, both are that model, so a component read in either context (e.g. `gwf-gnc`) gives the value unconditionally. A cellid in an exchange ([`subtype`](#subtype) `"exchange"`) must give `"1"` or `"2"`, since an exchange has no grid of its own, and a list item giving `"1"` or `"2"` on one cellid column must give one on every cellid column. For example, in an exchange `cellidm1` is `"1"` and `cellidm2` is `"2"`; in `gwf-gnc`, `cellidn` and `cellidsj` are `"1"` and `cellidm` is `"2"`. The position of a column says nothing about its model: GNC's columns, in order, refer to models 1, 2 and 1.
-
-**Note:** The values are strings, not integers, as `true == 1` in many languages (e.g. Python). A reader rejects an integer or boolean `model`.
-
-###### `allow_zero`
-
-`boolean (default: false)`. Whether the cellid may refer to no cell, given as zero for every component (e.g. `0 0 0` for DIS). MF6 allows this in two places: `gwf-sfr`'s packagedata `cellid`, for a reach not connected to the groundwater model, and `gwf-gnc`'s `cellidsj`, for a dummy contributing cell with a zero factor. This is not [`optional`](#optional): the zeros are still written.
-
-#### File
-
-Type `file`. A path to another file.
-
-If a file option is introduced by one or more leading keywords (e.g. `CROSS_SECTION TAB6` before `FILEIN <tab6_filename>`), those keywords are ordinary `Keyword` fields alongside the `File` field in the enclosing `Record`, in declaration order -- `File` carries no keyword/tag data of its own. A `File` with no enclosing record, such as `sim-nam`'s `TDIS6 <tdis6>`, is `tagged: true` instead, using its own `name` as the tag like any other tagged scalar field.
-
-##### Type-specific attributes
-
-###### `direction`
-
-`"in" | "out"`. Whether the program reads or writes the file. Required.
-
-###### `mode_keyword`
-
-`boolean (default: true)`. Whether a `FILEIN` (or `FILEOUT`, per `direction`) keyword precedes the path. Name-file entries have none: `TDIS6 <tdis6>` in `sim-nam`, or `<ftype> <fname> [<pname>]` rows in a model name file.
-
-###### `component`
-
-`string | [string] | null (default: null)`. The component the file is input for. Valid for components whose `parent` admits this one. Only valid when `direction` is `"in"`.
-
-###### `component_ftype`
-
-`string | null (default: null)`. Names a sibling `string` field in the same record whose value is the target component's **ftype** (e.g. `GWF6`, `DIS6`, `IMS6`, `GWF6-GWF6`). The token picks one ftype family among `component`'s matches; the target file's own options then pick the variant, as above. For example, a model name file's `packages` rows have `fname` with `component: "package"` and `component_ftype: "ftype"`, and `sim-nam`'s `models` rows have `mfname` with `component: "model"` and `component_ftype: "mtype"`.
-
-Each component declares its token in [`ftype`](#ftype).
-
-### Composites
-
-Three kinds of composite type are relevant to MF6: [product](https://en.wikipedia.org/wiki/Product_type) (record), [sum](https://en.wikipedia.org/wiki/Tagged_union) (union), and collection (array, list).
-
-Composite fields are explicitly nested so that the composite structure is reflected in the schema. Product and sum types have multiple nested subfields. Lists have a single nested subfield. Arrays have no nested subfields; see below.
-
-#### Array
-
-Type `array`.
-
-Arrays are not proper composites. An array does not have an item subfield as does a list. Instead, it has a `dtype` attribute identifying its scalar element type. An array may not contain composite elements; `dtype` must be a scalar type.
-
-A 1D array may have absent or empty `shape`, indicating no constraint on its size, in which case it is called **self-sizing**. Self-sizing arrays are parsed by MF6 dynamically at runtime. The size of a self-sizing array may serve as a dimension for other arrays (see below).
-
-An array appearing as a subfield of a record is called an **inline array**. Inline arrays with a declared shape are self-explanatory: their elements are written on the record's line, in [shape order](#shape). A row's layout should be fixed by the component's dimensions, except for its last field. So an inline array whose shape names only dimensions may be anywhere in the record, but one whose size varies by row must be the record's right-most subfield. That is a self-sizing array, which makes the record essentially a variadic tuple, or one whose shape names a sibling field or a column of another list's row (see [Dimensions](#dimensions)). The one exception is a [union](#union): a union's arm, and so its width, is chosen by the union's own tokens. For example, `utl-obs`'s `id` (a cellid, an index or a boundname) is followed by `id2`. A reader can then split a row into its fields without evaluating any other field, row or block, so a context-free grammar describes it, the last field taking the rest of the line.
-
-##### Type-specific attributes
-
-###### `dtype`
-
-`string`. The array's data type. Must be one of the scalar types: `"keyword"`, `"integer"`, `"double"`, `"string"` or `"cellid"`. An array of cellids is shaped only by what counts them: `gwf-gnc`'s `cellidsj` has shape `["numalphaj"]`, `numalphaj` cellids written one after another, each `ncelldim` integers.
-
-###### `shape`
-
-`[string] (default: [])`. The array's shape, as a list of shape expressions, one per dimension. An empty list means the array is 1-dimensional and **self-sizing** (see above). Each length is exact unless its expression is prefixed with an inequality operator (e.g. `"<=n"`); see [Bounds](#bounds).
-
-Dimensions are listed fastest-varying first, i.e. in the order elements are read from (or written to) the input file. A 3D grid array is `["ncol", "nrow", "nlay"]`. A cellid's own components vary fastest of all, so an array of cellids renders with `ncelldim` first, e.g. `<cellidsj(ncelldim, numalphaj)>`, though `ncelldim` isn't in its shape (see [CellID](#cellid)).
-
-###### `time_series`
-
-`boolean (default: false)`. Marks fields where the READARRAY invocation may be replaced by a TAS name referencing a `utl-tas` time-array series object. At any model time, the TAS provides an interpolated grid-shaped array. Distinct from the scalar case: references `utl-tas`, not `utl-ts`. Note that `utl-tas` currently only works with layered arrays, not full-grid arrays, though generalizing has been considered.
-
-###### `index`
-
-`boolean | "signed" (default: false)`. Marks the array's elements as 1-based indices requiring MF6's 1-based (file) <-> 0-based (Python) translation (e.g. `icvert`, `ja`, `irch`, `ievt`). `"signed"` marks each element as a signed index, as for a scalar (e.g. SFR's `ic`). Only valid when `dtype` is `"integer"`.
-
-###### `fk`
-
-`string | null (default: null)`. Marks the array's (nonzero) elements as a foreign key, each a reference to a row (by `pk`) in another list. On a grid array that's a per-grid-cell reference, rather than the per-list-row reference a scalar `fk` expresses (e.g. a grid-wide array giving each cell's cross-section id, referencing the cross-section package's `packagedata`). On an array column in a list item record, each row references several rows (e.g. SFR's `ic`, the reaches connected to a reach). On a `"string"` array, each entry is a key: a row's `pk` value, or, as for a string scalar, an entry of a string array the path names. Only valid when `dtype` is `"integer"` or `"string"`. A hierarchical path (`"[component.]block.field"`), as for a scalar, but never scoped, ruled or a key set, since an array has no sibling columns of its own. An array has no `pk` counterpart, since it has no rows of its own to be a key of. See "Primary/foreign keys".
-
-###### `model`, `allow_zero`
-
-As for a [CellID](#cellid), applying to each element. Only valid when `dtype` is `"cellid"`. An array of cellids may not set `index` (cellids are always 1-based), `fk`, `time_series`, `layered` or `netcdf`.
-
-#### Record
-
-Type `record`. Product type. In MF6 input files, records appear on a single line, except for a record that consists of a dynamic keyword (see [List](#list)) followed by an array: it is read like a tagged array whose tag is the key's value, i.e. the key on its own line, then the array in READARRAY format on the following lines. Record subfields may or may not be `tagged`, and the first decides whether the record is. While blocks can be considered product types also, in the DFN specification only records are considered fields; blocks are considered named collections of related fields.
-
-##### Type-specific attributes
-
-###### `fields`
-
-`{string: Scalar | Array | Record | Union}`. Subfields, required.
-
-**Note:** An array appearing as a subfield of a record is read inline on the same line, not in the READARRAY format, except as above. If the array's `shape` uses a row-level column lookup, the record is effectively a variadic tuple: its width varies per row as determined by a column in a FK-linked list. See [Row-level column lookups](#row-level-column-lookups).
-
-**Note:** if a nested record appears inside another record, the inner record's contents should appear inline inside the outer record's contents, on the same line.
-
-#### Union
-
-Type `union`. Sum type.
-
-##### Type-specific attributes
-
-###### `arms`
-
-`{string: Scalar | Array | Record}`. Subfields, required.
-
-A union is usually tagged: each arm begins with its own keyword, which picks the arm. An untagged union has an arm that begins with a value instead, and the value alone may not pick the arm. A union can't be another union's arm: a tagged one's arms could be the outer union's own, and an untagged one has no keyword to pick it. `utl-obs`'s `id` is a cellid, a 1-based index (e.g. a lake number), or a boundname, depending on the parent package and the observation type. The parent's [`observations`](#observations) say which.
-
-A reader tries an untagged union's arms in order. A `keyword` arm is its own name as a literal token, matched case-insensitively, so a keyword arm before a number arm expresses "a number, or this word". For example, `gwf-lak`'s `bedleak` has arms `none` (a keyword) and `value` (a double), and `gwf-maw`'s `HEAD_LIMIT` takes `OFF` or a number. Since unions don't nest, `HEAD_LIMIT`'s arm of `mawsetting` is a tagged record of the `head_limit` keyword and such a union, `head_limit_value`: `HEAD_LIMIT <head_limit_value>`.
-
-#### List
-
-Type `list`. Collection type. Unlimited but for one rule: a list may not contain another list. Lists are distinct from arrays in two ways: a list element may be a composite type and a list admits sparse representations.
-
-A list is **tagged** if and only if its `item` type is keyword-led, i.e. tagged. This is a property of the definition, not of any particular input file. A type is keyword-led if it is a `keyword`, a tagged scalar or array (which begins with its own name), or a record whose first field is keyword-led or is a **dynamic keyword**: a `string` marked [`dynamic`](#dynamic), whose value is one of the keys its `fk` names, e.g. an entry of a string array. A dynamic keyword's possible values are known keywords once its `fk` target has been read, though not when the definition is written. A `union` item type is keyword-led if every arm is, since each arm is a distinct line form the item may take. For example, a record item `TS6 FILEIN <ts6_filename>`, or a union item whose arms are `ALL` and `FREQUENCY <frequency>`. Otherwise it is **untagged**. This is derived from `item` rather than declared (like a block's optionality), and determines where the list may appear in its block (see [Field ordering](#field-ordering)).
-
-Untagged lists are tables: a block body of items, one per line, e.g. a stress package's period data. Tagged lists also express a line that may be repeated among a block's other fields, e.g. `TS6 FILEIN <ts6_filename>`, which MODFLOW 6 accepts any number of times in a package's options block (one per time-series file). A tagged list whose item begins with a dynamic keyword expresses a field whose name is chosen by the user. For example, an array-based stress package (e.g. `gwf-rcha`) reads one grid array per auxiliary variable, each introduced by that variable's name:
-
-```yaml
-aux:
-  type: list
-  optional: true
-  shape: ["<=auxiliary"]
-  item:
-    type: record
-    fields:
-      auxname:
-        type: string
-        tagged: false
-        fk: options.auxiliary
-        dynamic: true
-      aux:
-        type: array
-        dtype: double
-        tagged: false
-        shape: ["ncpl"]
-```
-
-```
-BEGIN OPTIONS
-  READASARRAYS
-  AUXILIARY CONC TEMP
-END OPTIONS
-
-BEGIN PERIOD 1
-  RECHARGE
-    CONSTANT 0.001
-  CONC
-    CONSTANT 10.0
-END PERIOD
-```
-
-##### Type-specific attributes
-
-###### `item`
-
-`record | union`. Item type, required.
-
-###### `shape`
-
-`[string] (default: [])`. The list's shape, as a list of at most one shape expression (lists are necessarily 1-dimensional).
-
-An **empty `shape`** means the list length is unconstrained at schema-definition time. This is the correct representation for any list whose length is determined at runtime, or by another component, rather than by a declared dimension.
-
-A **non-empty `shape`** (exactly one element) relates the list's row count to a declared dimension. A bare expression means *exactly* that many rows (`["n"]`). An expression prefixed with an inequality operator is a bound (`["<=n"]`: at most `n` rows); see [Bounds](#bounds). Whether a length is exact or a bound must be declared; it can't be inferred from the dimension's name.
-
-**Note:** `utl-spc`'s period list also carries `shape: ["<=maxbound"]`, but not because `maxbound` counts rows, as a stress package's does. SPC's `maxbound` is the largest `bndno` it may give, and its period blocks [merge](#header). The bound follows from `bndno` being a `pk`: a period has at most one row per `bndno`.
+- `item`: `Record | Union`. Required.
+- `shape`: `[string]` (default `[]`). Empty for unconstrained length, or a single exact or bounded dimension expression (e.g., `["<=maxbound"]`).
 
 ### Dimensions
 
-Dimensions come in two kinds, declared in two separate maps, because the same name can legitimately mean different things in each. `gwf-dis` declares an input dim `nodes` (the full grid cell count a modeler writes, sizing input arrays like `TOP`/`BOTM`/`IDOMAIN`) and *also* a runtime dim of the same name, `nodes` (the active-cell count after IDOMAIN exclusion, what memory variables like `X`/`IBOUND`/`K11` are actually shaped by) — matching MODFLOW 6's own `NODES`/`NODESUSER` memory-manager scalars. Splitting `dims`/`runtime_dims` into separate maps is what makes this safe: the end-user-facing side (`dims`, rendered into MF6IO template text a modeler reads) keeps the plain name `nodes`, while `nodesuser` is reserved for the memory-manager/API side (`runtime_dims`).
+#### `dims`
 
-#### `dims` (InputDim)
+`Component.dims` maps dimension names to `InputDim` entries (`value`, `scope`).
 
-Each entry has a `value` expression and a `scope`:
+- `value`: `string`. Expression over input fields or other visible dims:
+  - an input scalar name (e.g., `"nlay"`, `"maxbound"`);
+  - `len(field)` for the length of a self-sizing array (e.g., `"len(auxiliary)"`);
+  - arithmetic over dims (`"ncol * nrow"`, `"nseg - 1"`, `"nodes - 1"`);
+  - `sum(block.column)` summing an integer column in a local list (e.g., `"sum(packagedata.ncon)"`).
+- `scope`: `"component" | "model" | "simulation"` (default `"component"`). Controls which other components can see the dimension:
+  - `"component"`: visible only within this component and subpackages that explicitly name it in `parent`.
+  - `"model"`: visible to any component attached to the same model type (used for discretization grid dims such as `nlay`, `nrow`, `ncol`, `ncpl`, `nodes`).
+  - `"simulation"`: visible to all components (used for `sim-tdis` `nper`).
 
-```yaml
-dims:
-  nlay:
-    value: nlay                  # backed by integer field 'nlay'
-    scope: model
-  nodes:
-    value: "nlay * nrow * ncol"  # derived from other dims
-    scope: model
-  nper:
-    value: nper
-    scope: simulation
-  auxiliary:
-    value: "len(auxiliary)"      # backed by self-sizing array field 'auxiliary'
-    scope: component
-```
+Runtime-only dimensions (known only after MF6 allocates internal structures) belong in Layer 3b `runtime_dims`, never in Layer 3a `dims`.
 
-`InputDim` entries may be used in the `shape` expression of `list` and `array` input fields, and in memory variable shapes.
+#### Local row-level column lookups
 
-The `value` attribute defines the dimension as a Python expression over the component's input:
-
-- **Bare identifier** `nlay` — an integer field in this component, which must have the dimension's own name. The dimension takes the runtime value of that field.
-- **`len(name)`** — the runtime length of a self-sizing array field.
-- **`sum(list.column)`** — the sum of an integer column over a list's rows (`sum(packagedata.nlakeconn)`).
-- **Arithmetic expression** `nlay * nrow * ncol` — integer literals and other dims, combined with `+`, `-`, `*`, `/` (exact) and `//`. May not use bare field names; all operands must be declared dimensions.
-
-A dimension whose value is its own name is an **input dimension**: it *is* the field, so a consumer may set the field from data the dimension sizes (e.g. `numalphaj` from the number of cellids in `cellidsj`). Every other dimension is **derived**: a function of the input, which a consumer can evaluate and check data against, but not set. More generally, a consumer may set an unset input from data whenever a length determines it uniquely: `nseg` from the width of an array with shape `["nseg-1"]`, or a row's `ncvert` from the length of its `icvert`. `modflow_devtools.dfns` evaluates any dimension or shape expression with `dim_value`, and finds the input a length determines with `dim_input`; see [Evaluating dimensions and shapes](dfns.md#evaluating-dimensions-and-shapes).
-
-#### `runtime_dims` (RuntimeDim)
-
-Each entry has a `set_in` (required):
-
-```yaml
-runtime_dims:
-  nbound:
-    set_in: rp     # runtime-only: reset each stress period
-  ncv:
-    set_in: ar     # runtime-only: set once at grid allocation
-  nodes:
-    set_in: ar     # runtime-only: the active-cell count, after IDOMAIN exclusion
-  nodesuser:
-    set_in: ar     # runtime-only: the full grid cell count, restated under its memory-manager name
-```
-
-`RuntimeDim` entries may be used only in memory variable shapes, never in input field shapes — a sequential parser must know an array's size before reading it, so an input array may not be sized by a dim whose value is only known at runtime.
-
-`set_in` indicates when MODFLOW first establishes the value:
-
-- **`"ar"`** — set once during Allocate and Read (grid allocation). The value is constant for the lifetime of the simulation. Examples: `nodes` (active cell count, inherited from a discretization package), `ncv` (advanced package control volume count), `ncolbnd` (number of bound columns, fixed by package structure).
-- **`"rp"`** — reset at the start of each stress period from user input. Examples: `nbound` (number of active boundary entries in the current period).
-
-Canonical examples of dimensions:
-
-```yaml
-dims:
-  # sim-tdis
-  nper: {value: nper, scope: simulation}
-
-  # gwf-dis
-  nlay: {value: nlay, scope: model}
-  nrow: {value: nrow, scope: model}
-  ncol: {value: ncol, scope: model}
-  ncpl: {value: "nrow * ncol", scope: model}
-  nodes: {value: "nlay * nrow * ncol", scope: model}
-  ncelldim: {value: "3", scope: model}
-
-  # gwf-disv
-  ncpl: {value: ncpl, scope: model}
-  nodes: {value: "nlay * ncpl", scope: model}
-  ncelldim: {value: "2", scope: model}
-
-  # gwf-disu: NODES is a user-supplied DFN field carrying the full,
-  # pre-IDOMAIN-reduction cell count, so it's kept as the input dim nodes
-  # (matching what a modeler writes). njas is expressible because nja is
-  # also a user-supplied DFN field.
-  nodes: {value: nodes}
-  njas: {value: "(nja - nodes) / 2"}
-
-  # any package with an auxiliary array
-  auxiliary: {value: "len(auxiliary)"}
-
-runtime_dims:
-  # stress package runtime dims
-  nbound: {set_in: rp}   # active BCs this period, not derivable from input
-  ncv: {set_in: ar}      # advanced package control volume count, no InputDim counterpart
-
-  # gwf-dis (and every other discretization package): a memory variable's
-  # "nodes" reference always means this RuntimeDim, never the same-named
-  # InputDim above.
-  nodes: {set_in: ar}
-  nodesuser: {set_in: ar}
-```
-
-An inline array may have its size determined by an integer subfield in the same record, or if the record it is within is the item type of a list, by a column in another list.
-
-If a record contains an `integer` field followed by an `array` whose shape expression names that field, the record is self-describing: it carries its own sizing information. Inline array dimensions of this kind need not be declared at the component level. For instance:
-
-```yaml
-connectiondata:
-  type: list
-  item:
-    type: record
-    fields:
-      icno:
-        type: integer
-        fk: "packagedata.icno"
-      ncvert:
-        type: integer
-      icvert:
-        type: array
-        dtype: integer
-        shape: ["ncvert"]
-```
-
-If an inline array appears in a record which is the item type of a list, the array's size may be specified by a column in another regular list. This is a form of primary-/foreign-key relation; see [Primary/foreign keys](#primaryforeign-keys). The syntax for this form is `[component.]block.column(fk_field)`. If the list is in the same component, the dimension need not be declared in `dims`.
-
-- `component`: the component name. Only required if in a different component.
-- `block`: the name of the block containing the list. In all current cases the list field has the same name as its containing block, so this also serves as the list name.
-- `column`: an integer subfield in the list's record item type.
-- `fk_field`: an integer subfield in the referring array's record whose `fk` attribute resolves to a `pk` subfield in the dimension-providing record.
-
-The parenthetical `(fk_field)` serves as the row selector, distinguishing this form from a derived dimension expression over the same path, e.g. `[component.]block.column`
-
-The canonical example of this is `gwf-sfr.connectiondata.ic`, an array field whose length varies per reach according to the `ncon` column in `packagedata`:
-
-```yaml
-packagedata:
-  type: list
-  item:
-    type: record
-    fields:
-      ifno:
-        type: integer
-        pk: true
-      ncon:
-        type: integer
-      # ...
-
-connectiondata:
-  type: list
-  item:
-    type: record
-    fields:
-      ifno:
-        type: integer
-        fk: "packagedata.ifno"
-      ic:
-        type: array
-        dtype: integer
-        shape: ["packagedata.ncon(ifno)"]
-```
-
-`packagedata.ncon(ifno)` means: follow `ifno`'s FK to identify the `packagedata` row, then read `ncon` from it. Each `connectiondata` row has a different number of `ic` values; each record is a variadic tuple, making the list jagged.
+An inline array in a list item may size itself from a column of another list in the same component using `block.column(fk_field)`. For example, `gwf-sfr`'s `connectiondata.ic` has `shape = ["packagedata.ncon(ifno)"]`: follow `ifno`'s local `fk` to the matching `packagedata` row and read its `ncon` column. Cross-component row lookups are not allowed in Layer 3a.
 
 #### Bounds
 
-A shape expression gives an exact length. Prefixed with one of the inequality operators `<`, `<=`, `>` or `>=`, it gives a bound on the length instead: `"<=n"` means at most `n`. Any shape expression may be bounded, including a derived dimension, arithmetic offset, or row-level column lookup (`"<=block.column(fk_field)"`), with at most one operator per length. Bounds apply to `list` and `array` shapes. Memory variable shapes can't be bounded; MF6 allocates memory arrays at a definite size.
+A shape element may be prefixed with `<`, `<=`, `>`, or `>=` (e.g., `"<=maxbound"`). Unprefixed shape expressions are exact. Evaluate shape expressions with `dim_value`, invert single-input expressions with `dim_input`, and split inequality prefixes with `split_bound` (all exported from `modflow_devtools.spec.formats.mf6_files`).
 
-An unprefixed length is exact, so a DFN must mark every bound. A consumer may reject input that doesn't satisfy the relation: too many or too few rows for an exact length, too many for an upper bound, too few for a lower bound.
+### Local primary and foreign keys
 
-`modflow_devtools.dfns` evaluates shape expressions with `dim_value`; see [Evaluating dimensions and shapes](dfns.md#evaluating-dimensions-and-shapes).
+Layer 3a keeps only **local** primary and foreign keys within a single component file:
 
-#### Dimension scope
+- `pk`: `true` or `{scope = "<column>"}` on an `integer` or `string` column of a list item. At most one `pk` per list item. A scoped `pk` is unique within the sibling column `scope` (e.g., `(ifno, idv)` in `gwf-sfr` diversions).
+- `fk`: one of:
+  - local path `"block.field"` (or `{path = "block.field", scope = "<column>"}`) targeting a local `pk` column or local string array (such as `"options.auxiliary"`);
+  - local bound `"<=dim"` on an `integer` column with `index = true`, targeting 1-based row positions `1..dim` (such as `iexg` in exchange observations referencing `<=nexg`).
 
-Dimensions may specify a `scope` attribute controlling which other components can inherit the dimension:
+All cross-component foreign keys, role-based keys (`mover_provider`, `mover_receiver`, `bound`), and simulation-graph rules live in Layer 1 (`roles.toml`) and Layer 2 (`rules/constraints.dl`).
 
-- **`"component"`**: only visible within this component (or to subpackages that list this component as their explicit parent). The default scope.
-- **`"model"`**: visible to any component that can share the same model instance, as determined by component `parent` attributes. A dimension defined in component A with `scope: "model"` is visible to component B if:
-  - A's `parent` contains a concrete model-name entry (e.g. `"gwf-nam"`, `"chf-nam"`), and
-  - B's `parent` contains either that same model-name entry (meaning B can belong to the same model type), a generic type (`"model"` or `"package"`, meaning B can be attached to any such type), or a wildcard pattern (`"*"`, meaning B can be attached to any component). A concrete package entry in B's `parent` counts as that package's own parents: `utl-tvk`, with `parent: "gwf-npf"`, is in whatever model `gwf-npf` is.
-- **`"simulation"`**: always visible to all components.
+### JSON Schema and block rendering
 
-Examples:
-- `gwf-dis.dims.nrow`, `ncol`, `nlay` have `scope: "model"`: accessible to `gwf-chd`, `gwf-wel`, and any other component whose parent is `gwf-nam`, but also to e.g. `utl-spca` (which has `parent: "package"`).
-- `sim-tdis.dims.nper` has `scope: "simulation"`: accessible from all components.
+`modflow_devtools/spec/formats/mf6_files/schema.json` provides the Draft 2020-12 JSON Schema for validating individual Layer 3a component files (generated by `component_json_schema()`).
 
-Only a dimension that every component in the model (or simulation) shares should be widened beyond `"component"`: in practice, the discretization's grid dims and TDIS's `nper`. Other package dimensions (`maxbound`, `nseg`, `numgnc`, `nexg`, ...) describe a single instance of their component, since two EVT packages in a model can have different `nseg`, so they keep the default `"component"` scope even when the component's parent is a model or the simulation.
+`Block.render()` and `Component.render()` format `BEGIN`/`END` input templates identical to MODFLOW 6 user-guide templates, supporting `developmode=False` (default) and `developmode=True`.
 
-### Primary and foreign keys
+## Layer 3b: Runtime memory IDL
 
-Sometimes a column in one list identifies a row in another list. This can be conceptualized as a primary key (PK) / foreign key (FK) relation. Integers and strings may encode PK/FK semantics with attributes `pk` and `fk`. A column referencing a grid cell instead of another list's row is a distinct concern, handled by the [`cellid`](#cellid) type rather than `pk`/`fk` — grid cells are resolved against the grid (DIS/DISV/DISU) the column refers to at runtime, not looked up via a `pk` column.
+Layer 3b (`modflow_devtools/spec/formats/mf6_memory/`) specifies variables exposed through the MODFLOW 6 Memory Manager and BMI. Storing runtime memory metadata separately from Layer 3a allows API metadata to evolve without modifying input-file specs.
 
-**Note**: `pk` is only valid on integer and string fields appearing as columns in a tabular (i.e. regular) list's record item type. `fk` is valid there too, and additionally on integer- and string-`dtype` `Array` fields (see [Array](#array)) — there each element references another list's row, per grid cell for a grid array, or several per row for an array column in a list item; a string array's entries are keys.
+### Component memory specs
 
-A `pk` column may be optional when MODFLOW assigns a default key to a row that omits it, e.g. a model name file's `packages.pname`, where an unnamed stress package is named `<TYPE>-<N>`. The keys are then unique only after defaults are assigned, so a consumer resolving references must assign them the same way.
+Each component with runtime memory metadata is stored as a standalone `MemoryComponentSpec` file (`<component>.toml`) with attributes:
 
-A `pk` means unique: a file in which two rows of a list share a key is invalid, and a reader or writer that validates input should reject it.
+- `schema_version`: `string` (`CURRENT_MEMORY_SPEC_VERSION`).
+- `component`: `string`. Name of the corresponding Layer 3a component (e.g., `"gwf-npf"`).
+- `runtime_dims`: `{string: RuntimeDim}` (default `{}`). Dimensions established only at runtime.
+- `variables`: `{string: MemoryScalar | MemoryArray}` (default `{}`). Memory-managed variables keyed by lower-case variable name.
 
-An `fk` names an existing row: a file in which one names no row is invalid. An integer `fk` may give 0 for no row only if it says so with [`allow_zero`](#allow_zero-integer).
+`Mf6MemorySpecs` holds a collection of `MemoryComponentSpec` objects and provides helper queries for API consumers, including `runtime_dims_for(component, file_specs)`, `all_dims_for(component, file_specs)`, `settable_variables(component)`, and `encoded_variables(component)`. Its JSON Schema is shipped at `modflow_devtools/spec/formats/mf6_memory/schema.json`.
 
-An `fk` is a hierarchical path of the form `"[component.]block.field"`, naming the `pk` field it references. The `component` segment is necessary for cross-component references; it may be omitted for within-component references. On a `string` field, the path may instead name a string array (e.g. `"options.auxiliary"`), whose entries then act as the key set: the array is in effect a one-column list whose entries are its keys. A dynamic keyword (see [`dynamic`](#dynamic)) needs this form when its keywords are a string array's entries.
+### Runtime dimensions
 
-An integer column with `index: true` may instead have a bound `fk = "<=dim"`, using the [Bounds](#bounds) syntax as a [key set](#key-sets) does: any 1-based index from 1 to `dim`, a dimension the component can see. This is for rows numbered by position, which have no `pk` column to name. An exchange observation's `iexg` is a row number in `exchangedata`, from 1 to `nexg`. A bound fk takes no `scope` or `rule`.
+Each entry in `runtime_dims` declares a dimension established when MODFLOW 6 runs (never usable in Layer 3a input-file shapes):
 
-A cross-component `fk` resolves in the current context: against the singleton component (e.g. `sim-nam`), or the instance that owns this file (e.g. a reference from a model's package to that model's name file).
+- `set_in`: `"ar" | "mc" | "rp" | "ad" | "fc" | "ca" | "cq"`. Required. Simulation hook where the dimension is first established.
+- `scope`: `"component" | "model" | "simulation"` (default `"component"`). Visibility to other components' memory shapes.
 
-#### Scoped keys
+### Memory variable attributes
 
-MODFLOW names things hierarchically: a package name is unique within a model, and a model name within the simulation. A key can carry a **scope**, the name of another column in the same record that qualifies it, or of a record enclosing it within the same list item (a union arm's column may be scoped by the list item's). The scope belongs to the key, so it's written inside `pk` or `fk`:
+A memory variable is either a `MemoryScalar` (`type` in `"integer" | "double" | "string" | "logical"`) or a `MemoryArray` (`type = "array"`, `dtype`, `shape`). Both share:
 
-```toml
-pk = { scope = "mname" }
-fk = { path = "packages.pname", scope = "mname1" }
-```
+- `set_in`: `Hook | [Hook] | null` (default `null`). Framework hook(s) where MODFLOW 6 overwrites the variable:
+  - `"ar"` (Allocate and Read): set once during initialization.
+  - `"mc"` (Map Connections): set once during solution initialization.
+  - `"rp"` (Read and Prepare): overwritten at the start of each stress period.
+  - `"ad"` (Advance): overwritten at the start of each time step.
+  - `"fc"` (Formulate): assembled every solver iteration; must have `readonly = true`.
+  - `"ca"` (Calculate): updated during the linear solve.
+  - `"cq"` (Calculate Flows): computed after convergence; must have `readonly = true`.
+- `readonly`: `bool` (default `false`). Whether API writes are disallowed.
+- `settable`: `bool | null` (default `null`). Explicit API mutability distinction separating writable physical parameters (`settable = true`) from directives, layout flags, structural dimensions, and IDM staging arrays where `readonly = false` is otherwise ambiguous. A `readonly = true` variable cannot have `settable = true`.
+- `logical_source`: `string | [string] | null` (default `null`). Logical attribute or list of logical columns in Layer 1 that this variable represents (e.g., `["stage", "cond", "rbot"]` for `gwf-riv`'s `bound`, `"k22"` for `gwf-npf`'s `k22`).
+- `file_source`: `string | [string] | null` (default `null`). Layer 3a input field(s) from which the variable is loaded, when loaded directly from input.
+- `encoding_flags`: `[string] | null` (default `null`). Active layout or mixed options from Layer 1 `options.toml` that alter the units or interpretation of the stored memory values (for example, `["k22overk"]` on `gwf-npf` `k22`, `["storagecoefficient"]` on `gwf-sto` `ss`, `["length_conversion", "time_conversion"]` on `chf-dfw` `manningsn`).
+- `description`: `string | null` (default `null`). API usage notes.
+- `output`: `bool | null` (default `null`). Registers the variable in BMI `get_output_var_names()`.
+- `budget`: `string | null` (default `null`). Budget file term name (e.g., `"WEL"`, `"FLOW-JA-FACE"`).
+- `obs_type`: `string | null` (default `null`). Corresponding `utl-obs` observation type name (e.g., `"HEAD"`, `"WEL"`).
 
-- A `pk` with scope `s` is unique within `s`: rows are unique by (`s`, the key).
-- An `fk` with scope `s` takes the target key's qualifier from `s`.
-  - Within a component (`"block.field"`), the target `pk` must be scoped too, and `s` matches the target row's scope column. If both scope columns have an `fk`, it must be the same.
-  - Across components (`"component.block.field"`), `s` picks the target component's *instance*. `s` must name that instance: it must be an `fk` to the key of the row that binds that component in its parent, i.e. a list whose item has a `file` naming the component (see [`component`](#component)), either directly or through other `fk`s. For example, `gwf-mvr`'s `pname1` names a `packages` row, whose `pname` names a row of a model name file's `packages`.
-- An absent scope value means the current one, as a relative path resolves against the current directory. For example, `gwf-mvr`'s `packages` rows name a package within a model, `mname`, which is given only in an exchange's mover; in a model's own mover it's absent and means that model. Like an optional `pk` given a default, the key is complete once the default is applied.
-- A scope column's own key may be scoped, forming a chain, but not a cycle.
-- If a column's `pk` and `fk` are both scoped, the scope is the same column.
-- A scope names the nearest column of that name: in the key's own record, then in each enclosing record of the same list item.
+### Memory catalog validation
 
-For example, MODFLOW 6 rejects a mover whose `packages` block lists the same model and package twice, and looks each period row's provider and receiver up among those rows:
+`validate_memory(memory_specs, file_specs, logical)` and `check_memory_strict(memory_specs, file_specs, logical)` verify that:
 
-```toml
-[blocks.packages.fields.packages.item.fields.pname]
-pk = { scope = "mname" }
-fk = { path = "gwf-nam.packages.pname", scope = "mname" }
+- Every memory spec names a valid Layer 3a component.
+- Every memory array shape references a dimension visible in Layer 3a `dims` or Layer 3b `runtime_dims`.
+- Every `file_source` names a real Layer 3a input field on the component.
+- Every `encoding_flags` entry exists on the component and has label `layout` or `mixed` in Layer 1 `options.toml`.
+- Mutability invariants hold (`fc`/`cq` hooks require `readonly = true`; `readonly = true` forbids `settable = true`).
 
-[blocks.period.fields.perioddata.item.fields.pname1]
-fk = { path = "packages.pname", scope = "mname1" }
-```
+## Layer 3c: NetCDF profile
 
-A scoped key is a composite key whose columns form a hierarchy. In database terms:
+Layer 3c (`formats/mf6_netcdf/`, reserved) describes the mapping between Layer 1 logical datasets and CF/UGRID NetCDF archives (both grouped archives and MF6's ungrouped flat NetCDF input/output format). Layer 3a fields mark NetCDF eligibility with `netcdf = true`, and Layer 1 option labels distinguish logical attributes from layout and directive encoding metadata.
 
-| DFN | SQL |
-|---|---|
-| `pname.pk = {scope = "mname"}` | `PRIMARY KEY (mname, pname)` |
-| `pname1.fk = {path = "packages.pname", scope = "mname1"}` | `FOREIGN KEY (mname1, pname1) REFERENCES packages (mname, pname)` |
-| "if both scope columns have an `fk`, it must be the same" | a composite foreign key's column correspondence |
-| an absent scope value means the current one | no equivalent: with SQL's default `MATCH SIMPLE`, a NULL skips the check |
+## Appendix: Design rationale and formal foundations
 
-Every composite key in MODFLOW 6 is hierarchical, so there is no separate tuple form. Features' connections and diversions are numbered within the feature:
+The three-layer split rests on three standard ideas chosen to match the actual shape of MODFLOW 6 rather than forcing every concern into one per-file schema.
 
-```toml
-# gwf-sfr diversions: (ifno, idv) is unique ("specified more than once")
-[blocks.diversions.fields.diversions.item.fields.idv]
-pk = { scope = "ifno" }
+### Why a graph schema (ACSet) for Layer 1 and an IDL for Layer 3
 
-# gwf-sfr period: the diversion arm's idv is one of the row's reach's diversions
-[blocks.period.fields.stress_period_data.item.fields.sfrsetting.arms.diversionrecord.fields.idv]
-fk = { path = "diversions.idv", scope = "ifno" }
-```
+An **Interface Definition Language (IDL)** (such as Protocol Buffers or Kaitai Struct) describes the exact local wire layout of one file or API payload at a time: block names, keywords, token order, 1-based indices, and inline array shapes. That matches MODFLOW 6's input files and runtime memory buffers closely, which is why Layer 3a and Layer 3b remain lean per-component IDLs.
 
-Likewise `gwf-lak`'s `connectiondata.iconn` and `gwf-maw`'s `connectiondata.icon` are scoped by `ifno`. MAW's `angledata.icon` and the LAK and MAW observations' connection numbers reference them, with the same scope.
+A MODFLOW 6 simulation as a whole, however, is not a tree of independent files. It is a small, fixed-depth **typed directed graph** (in categorical data modeling, an **Attributed C-Set** or **ACSet**, equivalent to a normalized relational schema): entities (`Simulation`, `Model`, `Exchange`, `Solution`, `Package`, `Spc`, `Table`) connected by typed foreign-key arrows (`model1`, `model2`, `flow_package`, `models`) and scalar attributes. Putting graph relationships in Layer 1 lets every consumer navigate edges in any direction without copying parameters down the file-inclusion tree.
 
-#### Key sets
+### Why parent-hosted fields (`hosts`) replace parameter passing
 
-A normal `fk` is written as a path because the referrer knows the target's type: `gwf-mvr`'s `pname1` always names a row of its own `packages`. When the referenced instance is picked at runtime and may be one of several component types, the referrer can't write a path. Instead, it names a **role**, and each component type that can play it says what it means, like an interface or protocol. A component declares its roles in [`keys`](#keys):
+Earlier DFN prototypes modeled split-file attributes (such as `Exchange.(model1, model2)` written in `sim-nam` or `Spc.flow_package` written in `ssm`) as top-down inherited parameters (`params` and `File.args`), effectively turning the file schema into an attribute grammar. Because a MODFLOW 6 simulation is a shallow graph rather than a recursive syntax tree, parameter passing required copy rules through intermediate files (forwarding `model1`/`model2` through exchanges to `gwf-gnc` and `gwf-mvr`) while still missing reverse-graph lookups like `flow_model`.
 
-```toml
-# gwf-lak
-[keys]
-mover_provider = { path = "outlets.outletno", when = "mover" }
-mover_receiver = { path = "packagedata.ifno", when = "mover" }
+Layer 3a replaces `params`, `File.args`, and cross-component `ForeignKey` rules with a single serialization annotation: `File.hosts`, which states which Layer 1 logical attributes of a child entity are stored on its parent's binding row. Across all MODFLOW 6 components, the only cross-file facts needed at parse time are scoped dimensions (`nlay`, `nrow`, `ncol`, `ncpl`, `nodes`, `nper`), `ncelldim` for `cellid`s (`"model1"` / `"model2"` on the six two-model components), and the owning component's `[observations]` forms for `utl-obs`.
 
-# gwf-wel, and other standard boundary packages with a MOVER option
-[keys]
-mover_provider = { bound = "maxbound", when = "mover" }
-bound = "<=maxbound"
-```
+### Why stratified Datalog for Layer 2
 
-In relational terms, a role is a supertype table: each declaring component adds its keys to it, keyed by (instance, key), and an `fk` with `key` is an ordinary foreign key to it.
+Cross-component validation in MODFLOW 6 is relational: joining models, exchanges, solutions, packages, options, roles, and observations, plus one graph-reachability check (SFR reach acyclicity). Writing those checks directly in SQL repeats schema boilerplate and fails silently on column or join typos; writing them as ad hoc Python graph walkers scatters the specification across client code. A stratified Datalog subset with linear recursion is concise, guaranteed to terminate, statically type-checked against Layer 1 and Layer 3a, and compiles directly to standard SQLite views without requiring an external Datalog runtime.
 
-An `fk` names a role with `key`, and picks the instance with a scope, as for a scoped key across components (or with a [rule](#rules)):
+### Partial lenses for multi-variant packages
 
-```toml
-# gwf-mvr period id1 / id2
-fk = { scope = "pname1", key = "mover_provider" }
-fk = { scope = "pname2", key = "mover_receiver" }
-```
-
-A key set is either:
-
-- a path, `"block.field"`: a list's unscoped `pk`, or a string array, as for an `fk`'s path within a component;
-- a bound, written `"<=dim"` using the [Bounds](#bounds) syntax: any 1-based index from 1 to `dim`, a dimension the component can see. MODFLOW 6 checks a mover's ids against the package's size, not its rows (`Mover.f90:152-158`, `174-180`). A period block's list may differ by period, and its largest size is `maxbound`.
-
-Or it's written as several `"block.field"` paths, columns of one type. The key set is then their union, and since it's a supertype table, its key spans them: a value appears at most once across all of them. That's how a key spans two lists. SSM names a flow package in `sources` or `fileinput`, not both. MODFLOW 6 records each package's source type in one array, `isrctype`, and rejects a second (`tsp-ssm.f90:814-821`, `912-919`):
-
-```toml
-# gwt-ssm, gwe-ssm
-[keys]
-source = ["sources.pname", "fileinput.pname"]
-```
-
-A key set needn't be named by any `fk`; this one is there for its key.
-
-A key set may be switched on by an option, written `{ path = "<path>", when = "<keyword>" }`, or for a bound `{ bound = "<dim>", when = "<keyword>" }`. As for a field's [`when`](#when), the keyword is one in the component's `options` block. Without it set, the component has no keys in the set, so it doesn't play the role and an `fk` naming it fails. MODFLOW 6 rejects a mover row naming a package without its `MOVER` option set (`gwf-mvr.f90:942-971`), so every mover role has `when = "mover"`. The same check also covers `gwf-mvr`'s `packages` block, whose rows needn't be named by any period row: the [rule](#rules) `mover_enabled` says a listed package must play a mover role.
-
-A component that doesn't declare a role can't be named by an `fk` with that `key`. A validator checks that:
-
-- each `key` an `fk` uses is declared by at least one component its scope can name (with a rule, by any component);
-- each declared path is valid in its component, and each bound names a dimension it can see;
-- a bound is referenced only by an integer column with `index: true`, and a path by a column of the same type.
-
-The roles in MODFLOW 6:
-
-| role | declared by | referenced by |
-|---|---|---|
-| `mover_provider` | packages with a MOVER option, when it's set: `<=maxbound` for standard boundary packages (`BoundaryPackage.f90:282-285`); `packagedata.ifno` for SFR, MAW and UZF; `outlets.outletno` for LAK | `gwf-mvr`'s `id1` |
-| `mover_receiver` | when MOVER is set, `packagedata.ifno` for SFR, MAW, UZF and LAK (its lakes) | `gwf-mvr`'s `id2` |
-| `bound` | `<=maxbound` for every non-utility package with a `maxbound` dimension; `packagedata.ifno` for SFR and UZF; `<=nlakeconn` for LAK; `<=ngwfnodes` for MAW | `utl-spc`'s `bndno` |
-| `source` | `["sources.pname", "fileinput.pname"]` for `gwt-ssm` and `gwe-ssm` | nothing: its key is the point |
-
-These follow each package's `pakmvrobj%ar(nproviders, nreceivers)` call: `(maxbound, 0)` for a standard boundary package, `(maxbound, maxbound)` for SFR (`gwf-sfr.f90:1775`, `maxbound` being NREACHES) and UZF (`gwf-uzf.f90:260`, NUZFCELLS), `(nmawwells, nmawwells)` for MAW (`gwf-maw.f90:2100`), and `(noutlets, nlakes)` for LAK (`gwf-lak.f90:3276`).
-
-```toml
-# utl-spc period bndno: a bound of the flow package its SSM row names
-pk = true
-fk = { key = "bound", rule = "ssm_package" }
-```
-
-MODFLOW 6 checks `bndno` only against SPC's own `maxbound`, which must be at least the flow package's bound count (`TspSpc.f90:326-349`).
-
-An advanced package's bounds are its features or its connections. SFR and UZF have one per reach or UZF cell. LAK and MAW have one per connection, numbered through every feature's connections in feature order, NLAKECONN or `sum(ngwfnodes)` in all (`gwf-maw.f90:935`). SSM applies SPC to an advanced package only when no advanced transport package is paired with it (`tsp-ssm.f90:195`). Array-based packages (`gwf-rcha`, `gwf-evta`) declare no `bound`: MODFLOW 6 pairs them only with array-based SPC (`utl-spca`), which has no `bndno` (`TspSpc.f90:351-383`).
-
-[Observations](#observations) use the same idea, keyed by observation type: each component says what an observation's ID names, on the target side.
-
-#### Rules
-
-Some references depend on where a component's file is bound in a simulation, not only on the data in it. An exchange's mover may name only the exchange's two models; a transport model's SSM names packages of whichever flow model an exchange pairs it with. No path or sibling scope can say this. Instead, the `fk` names a **rule**: the spec states what the rule means, below, and consumers implement it in code, like JSON Schema's `format`.
-
-A rule names a subset of the `fk`'s target, and the value must be in it. In relational terms, the `fk` references a named view rather than the target table. A rule may stand in for a scope, or narrow a scoped target further:
-
-```toml
-# gwf-mvr packages.mname, period mname1/mname2: the exchange's two models
-fk = { path = "sim-nam.models.mname", rule = "exchange_models" }
-
-# gwt-ssm / gwe-ssm sources.pname and fileinput.pname
-pk = true
-fk = { path = "gwf-nam.packages.pname", rule = "flow_model" }
-
-# gwf-mvr packages.pname: the scope picks the model, the rule narrows its packages to movers
-pk = { scope = "mname" }
-fk = { path = "gwf-nam.packages.pname", scope = "mname", rule = "mover_enabled" }
-```
-
-The rest of the `fk` is checked as usual, by its scope or as if unscoped: its path must name a `pk` (or string array), and its `key` must be declared by some component. A consumer that doesn't implement a rule skips the check; the rest of the `fk` still says what kind of thing the value names.
-
-| rule | meaning | MODFLOW 6 |
-|---|---|---|
-| `exchange_models` | one of the two models (`exgmnamea`, `exgmnameb`) of the exchange whose `MVR6` option binds this mover. In a model's own mover the model names are absent (`MODELNAMES` is rejected there). | `GwfExchangeMover.f90:87-93` |
-| `flow_model` | in the flow model that a GWF-GWT or GWF-GWE exchange pairs with this transport model (its `exgmnamea`, where the transport model is `exgmnameb`). With flows read from a budget file there is no such exchange, and the reference isn't checked. | `exg-gwfgwt.f90:124-129`, `exg-gwfgwe.f90:121-126`, `tsp-ssm.f90:800-811` |
-| `ssm_package` | in the flow package named by the SSM `fileinput` row that binds this SPC file. If an advanced transport package is paired with that flow package, SSM doesn't apply the SPC file and the reference isn't checked. | `TspSpc.f90:326-349`, `tsp-ssm.f90:195` |
-| `mover_enabled` | a package that plays `mover_provider` or `mover_receiver`: one whose mover key sets are switched on by `MOVER` (see [Key sets](#key-sets)) | `gwf-mvr.f90:942-971` |
-
-The names are fixed by the schema, so a misspelled rule is an error. A new rule is added to the schema and this table together.
-
-## Memory catalog
-
-Each component may declare a `memory` catalog describing runtime variables accessible via the MODFLOW API. Memory variables correspond to values in the MODFLOW 6 memory manager that can be read or written at runtime using hierarchical `/`-delimited memory addresses.
-
-The `memory` section complements the `blocks` section: `blocks` specifies user-facing input, while `memory` specifies the runtime representation. The two sections may overlap when a memory variable is loaded directly from an input field, and may diverge when a variable is derived or computed internally.
-
-The `memory` section documents:
-
-- What API-accessible variables exists for each component
-- If a variable may be written with the API, or only read
-- When each variable is (re)computed or overwritten by MF6
-- How a derived variable relates to contributing variables
-- If a variable is an output, budget term, or observation
-
-The `memory` section is optional, but highly recommended. If a component definition lacks a `memory` section, all memory-managed variables are readonly by default.
-
-### Attributes
-
-#### `type`
-
-`"integer" | "double" | "string" | "logical" | "array"`. Required. The memory variable's data type.
-
-#### `dtype`
-
-`string`. An array's data type. Must be one of the scalar types: `"integer" | "double" | "string" | "logical"`. Only meaningful/required for array variables.
-
-#### `shape`
-
-`[string] (default: [])`. The variable's shape, as a list of dimension names. An empty list means the shape is determined at runtime and is not specified in the DFN. Shape expressions follow the same syntax as array and list `shape` attributes in `blocks`, but may only reference named dimensions; expressions are not permitted.
-
-#### `readonly`
-
-`boolean (default: false)`. Indicates that this variable may only be read by API consumers, not written. When `false`, the variable may be both read and written. Structural variables, such as grid geometry, are typically `readonly = true`. Variables that influence the solution, e.g. initial or boundary conditions, are typically writable.
-
-#### `set_in`
-
-`string | [string] | null (default: null)`. Identifies the simulation framework hook(s) in which MODFLOW overwrites the variable. Answers the questions: *When I set a value with the API, will it have an effect on the simulation? If so, for how long?* While this information is not programmatically verifiable/actionable, it is critical for the user to understand how to interact with the simulation.
-
-A single string names the routine. A list indicates the variable may be written at more than one hook, as can occur if modification is conditional on input configuration (i.e., a variable is recomputed only when some input option is enabled).
-
-Allowed values:
-
-- `"ar"`: Allocate and Read. The variable is set once during initialisation. A value written via the API persists for the remainder of the simulation.
-- `"mc"`: Map Connections. Called once during solution initialisation to map local matrix positions to the global sparse system matrix. Variables set here are structural integer arrays (e.g. `idxglo`) that are constant for the lifetime of the simulation.
-- `"rp"`: Read and Prepare. The variable is overwritten at the start of each stress period. A value written via the API persists for one stress period.
-- `"ad"`: Advance. The variable is overwritten at the start of each time step. A value written via the API persists for one time step.
-- `"fc"`: Formulate. The variable is assembled from scratch each solver iteration (e.g. `hcof`, `rhs`). Any API write is overwritten before it can affect the solution. **Note:** a variable with `set_in = "fc"` must have `readonly = true`.
-- `"ca"`: Calculate. The variable (e.g. head, `x`) is updated by the solver in each solver iteration. Writing a value between time steps provides an initial guess for the next solve; any write within the solve loop is overwritten by the next linear solve and has no effect.
-- `"cq"`: Calculate Flows. The variable is computed after solution convergence. Writing to it has no effect on the solution. **Note:** a variable with `set_in = "cq"` must have `readonly = true`.
-
-The order of presentation above is the same as that in which the framework hooks are invoked at runtime: `"ar"` → `"mc"` → `"rp"` → `"ad"` → `"fc"` → `"ca"` → `"cq"`.
-
-#### `source`
-
-`string | [string] | null (default: null)`. Identifies the source(s) of a derived variable's.
-
-Allowed values:
-
-- A single string names an input field from which the variable is loaded directly.
-- A list of strings names multiple contributing memory variables from which this variable is derived.
-- Absent means the variable has no direct input or memory-variable counterpart; it is computed internally.
-
-#### `description`
-
-`string | null (default: null)`. A detailed description of the variable, including relevant usage notes for API consumers.
-
-#### `output`
-
-`boolean | null (default: null)`. Indicates that this is a model output variable. Registers the variable as an output to be returned by [BMI's `get_output_var_names()`](https://bmi.csdms.io/en/stable/bmi.info_funcs.html#get-output-var-names).
-
-#### `budget`
-
-`string | null (default: null)`. The budget file term name for variables that contribute to budget (e.g., `"WEL"` for `simvals` in a WEL package, `"FLOW-JA-FACE"` for `flowja`). Absent means the variable is not a budget term. Registers the variable as an output to be returned by [BMI's `get_output_var_names()`](https://bmi.csdms.io/en/stable/bmi.info_funcs.html#get-output-var-names).
-
-#### `obs_type`
-
-`string | null (default: null)`. The OBS package observation type name for variables observable through the `utl-obs` utility package (e.g., `"HEAD"` on `x`, `"WEL"` on `simvals` in the WEL package). Absent means the variable is not directly observable via OBS. Registers the variable as an output to be returned by [BMI's `get_output_var_names()`](https://bmi.csdms.io/en/stable/bmi.info_funcs.html#get-output-var-names).
+Variants such as `gwf-rch` / `gwf-rcha` and `gwf-wel` / `gwf-welg` are different file encodings of the same logical concept. Mapping from the canonical list form to an array form is a **partial lens**: it succeeds only when explicit preconditions hold (for example, at most one recharge entry per cell column per stress period, no `BOUNDNAMES`, and a layered DIS/DISV grid for `gwf-rcha`). Recording those conditions in Layer 1 (`concepts/*.toml`) keeps conversion tools, validators, and documentation aligned on a single source of truth.

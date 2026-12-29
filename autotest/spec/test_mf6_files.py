@@ -81,6 +81,19 @@ def test_schema_json_up_to_date() -> None:
     assert on_disk == component_json_schema()
 
 
+def test_spec_import_is_decoupled_and_warning_free() -> None:
+    import subprocess
+    import sys
+
+    proc = subprocess.run(
+        [sys.executable, "-W", "error", "-c", "import modflow_devtools.spec"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.returncode == 0, proc.stderr
+
+
 def test_all_seven_hosted_binding_families(file_specs: Mf6FileSpecs) -> None:
     found: dict[tuple[str, str, str], dict[str, str]] = {}
 

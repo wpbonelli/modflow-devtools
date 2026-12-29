@@ -450,6 +450,16 @@ label = "logical"
 [options.list]
 label = "directive"
 
+[options.local_xy]
+label = "layout"
+stage = "edit"
+notes = "PRT release point x/y expressed in [0, 1] local cell bounding-box coordinates (static grid geometry)."
+
+[options.local_xy_offset]
+label = "layout"
+stage = "edit"
+notes = "PRT release point x/y expressed as offsets from static cell center in model length units."
+
 [options.local_z]
 label = "logical"
 stage = "run"
@@ -642,6 +652,10 @@ label = "logical"
 [options.scratch_buffer]
 label = "directive"
 notes = "Stages PRT track events in a scratch file instead of memory."
+
+[options.screen_geometry]
+label = "logical"
+notes = "Activates partial penetration and slant-skin conductance loss for MAW connections."
 
 [options.shuffle]
 label = "directive"

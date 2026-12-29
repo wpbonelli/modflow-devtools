@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, Any, cast
 
-from modflow_devtools.dfns import schema as legacy
 from modflow_devtools.spec.formats.mf6_files import schema as files
 
 if TYPE_CHECKING:
+    from modflow_devtools.dfns import schema as legacy
     from modflow_devtools.dfns.schema import Component as LegacyComponent
     from modflow_devtools.dfns.schema import Dfns as LegacyDfns
     from modflow_devtools.dfns.schema import InputField as LegacyInputField
@@ -80,70 +80,69 @@ def _convert_field(
     block_name: str,
 ) -> files.InputField:
     common = _common_field_kwargs(field)
-    match field:
-        case legacy.Keyword():
-            return files.Keyword(**common, aliases=list(field.aliases))  # type: ignore[arg-type]
-        case legacy.String():
+    f: Any = field
+    match field.type:
+        case "keyword":
+            return files.Keyword(**common, aliases=list(f.aliases))  # type: ignore[arg-type]
+        case "string":
             return files.String(
                 **common,  # type: ignore[arg-type]
-                tagged=field.tagged,
-                valid=list(field.valid) if field.valid is not None else None,
-                case_sensitive=field.case_sensitive,
-                time_series=field.time_series,
-                pk=_convert_pk(field.pk),
-                fk=_convert_local_fk(field.fk),
-                dynamic=field.dynamic,
+                tagged=f.tagged,
+                valid=list(f.valid) if f.valid is not None else None,
+                case_sensitive=f.case_sensitive,
+                time_series=f.time_series,
+                pk=_convert_pk(f.pk),
+                fk=_convert_local_fk(f.fk),
+                dynamic=f.dynamic,
             )
-        case legacy.Integer():
+        case "integer":
             return files.Integer(
                 **common,  # type: ignore[arg-type]
-                tagged=field.tagged,
-                valid=list(field.valid) if field.valid is not None else None,
-                time_series=field.time_series,
-                index=field.index,
-                pk=_convert_pk(field.pk),
-                fk=_convert_local_fk(field.fk),
-                allow_zero=field.allow_zero,
+                tagged=f.tagged,
+                valid=list(f.valid) if f.valid is not None else None,
+                time_series=f.time_series,
+                index=f.index,
+                pk=_convert_pk(f.pk),
+                fk=_convert_local_fk(f.fk),
+                allow_zero=f.allow_zero,
             )
-        case legacy.Double():
+        case "double":
             return files.Double(
                 **common,  # type: ignore[arg-type]
-                tagged=field.tagged,
-                time_series=field.time_series,
+                tagged=f.tagged,
+                time_series=f.time_series,
             )
-        case legacy.CellID():
+        case "cellid":
             return files.CellID(
                 **common,  # type: ignore[arg-type]
-                tagged=field.tagged,
-                model=_convert_cell_model(field.model),
-                allow_zero=field.allow_zero,
+                tagged=f.tagged,
+                model=_convert_cell_model(f.model),
+                allow_zero=f.allow_zero,
             )
-        case legacy.File():
+        case "file":
             return files.File(
                 **common,  # type: ignore[arg-type]
-                tagged=field.tagged,
-                direction=field.direction,
-                mode_keyword=field.mode_keyword,
-                component=list(field.component)
-                if isinstance(field.component, list)
-                else field.component,
-                component_ftype=field.component_ftype,
+                tagged=f.tagged,
+                direction=f.direction,
+                mode_keyword=f.mode_keyword,
+                component=list(f.component) if isinstance(f.component, list) else f.component,
+                component_ftype=f.component_ftype,
                 hosts=_hosts_for_file(component, block_name, field.name),
             )
-        case legacy.Array():
+        case "array":
             return files.Array(
                 **common,  # type: ignore[arg-type]
-                tagged=field.tagged,
-                dtype=field.dtype,
-                shape=list(field.shape),
-                time_series=field.time_series,
-                layered=field.layered,
-                index=field.index,
-                fk=_convert_local_fk(field.fk),
-                model=_convert_cell_model(field.model),
-                allow_zero=field.allow_zero,
+                tagged=f.tagged,
+                dtype=f.dtype,
+                shape=list(f.shape),
+                time_series=f.time_series,
+                layered=f.layered,
+                index=f.index,
+                fk=_convert_local_fk(f.fk),
+                model=_convert_cell_model(f.model),
+                allow_zero=f.allow_zero,
             )
-        case legacy.Record():
+        case "record":
             return files.Record(
                 **common,  # type: ignore[arg-type]
                 fields={
@@ -151,10 +150,10 @@ def _convert_field(
                         "files.Scalar | files.Array | files.Record | files.Union",
                         _convert_field(v, component, block_name),
                     )
-                    for k, v in field.fields.items()
+                    for k, v in f.fields.items()
                 },
             )
-        case legacy.Union():
+        case "union":
             return files.Union(
                 **common,  # type: ignore[arg-type]
                 arms={
@@ -162,17 +161,17 @@ def _convert_field(
                         "files.Scalar | files.Array | files.Record",
                         _convert_field(v, component, block_name),
                     )
-                    for k, v in field.arms.items()
+                    for k, v in f.arms.items()
                 },
             )
-        case legacy.List():
+        case "list":
             return files.List(
                 **common,  # type: ignore[arg-type]
                 item=cast(
                     "files.Record | files.Union",
-                    _convert_field(field.item, component, block_name),
+                    _convert_field(f.item, component, block_name),
                 ),
-                shape=list(field.shape),
+                shape=list(f.shape),
             )
         case _:
             raise TypeError(f"Unsupported legacy field type: {type(field).__name__}")
@@ -191,7 +190,7 @@ def _convert_header(
     if block.header.update == "replace":
         return files.BlockHeader(field=header_field, persistence="replace", empty_clears=True)
     if block.header.update == "merge":
-        has_array = any(isinstance(f, legacy.Array) for f in block.fields.values())
+        has_array = any(f.type == "array" for f in block.fields.values())
         if has_array:
             return files.BlockHeader(
                 field=header_field,
@@ -254,15 +253,16 @@ def convert_component(component: LegacyComponent) -> files.Component:
         "blocks": blocks,
         "observations": observations,
     }
-    if isinstance(component, legacy.Simulation):
+    if component.type == "simulation":
         return files.Simulation(**common)  # type: ignore[arg-type]
-    if isinstance(component, legacy.Model):
+    if component.type == "model":
         return files.Model(**common)  # type: ignore[arg-type]
-    if isinstance(component, legacy.Package):
+    if component.type == "package":
+        pkg: Any = component
         return files.Package(
             **common,  # type: ignore[arg-type]
-            multi=component.multi,
-            subtype=component.subtype,
+            multi=pkg.multi,
+            subtype=pkg.subtype,
         )
     raise TypeError(f"Unsupported legacy component type: {type(component).__name__}")
 
