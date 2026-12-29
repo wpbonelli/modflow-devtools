@@ -1,0 +1,538 @@
+% Layer 2 MODFLOW 6 relational constraints (non-Turing-complete Datalog subset).
+% All base predicates (EDB) are statically type-checked against Layer 1 (logical/)
+% and Layer 3a (formats/mf6_files/) via modflow_devtools.spec.rules.validate.
+
+% ============================================================================
+% 1. Derived graph relations (replaces legacy RULES, params, and File.args)
+% ============================================================================
+
+% Transport model tm paired with flow model fm via a flow-transport exchange.
+flow_model(tm, fm) :-
+    exchange(_, etype, fm, tm),
+    etype in {"exg-gwfgwt", "exg-gwfgwe"}.
+
+% Either endpoint model of an exchange.
+exchange_model(exg, m) :- exchange(exg, _, m, _).
+exchange_model(exg, m) :- exchange(exg, _, _, m).
+
+% Models visible to a Mover (MVR) package: its owning model, or both models of its owning exchange.
+mvr_model(mvr_owner, m) :- model(mvr_owner, _, _), m = mvr_owner.
+mvr_model(mvr_owner, m) :- exchange_model(mvr_owner, m).
+
+% Role membership: component implements role in roles.toml and satisfies its gate option (if any).
+plays_role(owner, p, role) :-
+    package(owner, p, ptype),
+    role_impl(role, ptype, _, "", _).
+
+plays_role(owner, p, role) :-
+    package(owner, p, ptype),
+    role_impl(role, ptype, _, gate, _),
+    gate != "",
+    pkg_option(owner, p, gate, "true").
+
+% Package p in model m has MOVER enabled and plays a mover role.
+mover_enabled(m, p) :- plays_role(m, p, "mover_provider").
+mover_enabled(m, p) :- plays_role(m, p, "mover_receiver").
+
+% Advanced transport package (LKT/SFT/MWT/UZT, LKE/SFE/MWE/UZE) target flow package name.
+apt_explicit_flow_pkg(tm, p, fp) :-
+    package(tm, p, ptype),
+    apt_component(ptype, _),
+    pkg_option(tm, p, "flow_package_name", fp).
+
+apt_target_flow_pkg(tm, p, ptype, fp) :-
+    package(tm, p, ptype),
+    apt_component(ptype, _),
+    apt_explicit_flow_pkg(tm, p, fp).
+
+apt_target_flow_pkg(tm, p, ptype, p) :-
+    package(tm, p, ptype),
+    apt_component(ptype, _),
+    !apt_explicit_flow_pkg(tm, p, _).
+
+% Flow package fp in transport model tm is handled by an advanced transport package.
+apt_paired(tm, fp) :-
+    apt_target_flow_pkg(tm, _, _, fp).
+
+% Helper derived relations for existence, solution, grid, mover, and observation checks.
+model_in_solution(m) :- solution_model(_, m).
+
+same_solution(m1, m2) :-
+    solution_model(sln, m1),
+    solution_model(sln, m2).
+
+model_has_dis(m) :-
+    model(m, mtype, _),
+    package(m, _, dtype),
+    model_dis_type(mtype, dtype).
+
+grids_match(m1, m2) :-
+    model_grid_dim(m1, nlay, nrow, ncol, ncpl, nodes),
+    model_grid_dim(m2, nlay, nrow, ncol, ncpl, nodes).
+
+model_has_mover(fm) :- package(fm, _, "gwf-mvr").
+model_has_mover(fm) :- exchange(exg, "exg-gwfgwf", fm, _), package(exg, _, "gwf-mvr").
+model_has_mover(fm) :- exchange(exg, "exg-gwfgwf", _, fm), package(exg, _, "gwf-mvr").
+
+model_has_mvt(tm) :-
+    package(tm, _, ptype),
+    ptype in {"gwt-mvt", "gwe-mve"}.
+
+obs_type_exists(comp_type, obstype) :-
+    obs_form(comp_type, obstype, _, _, _).
+
+% Transitive reachability along downstream SFR reach connections (linear recursion).
+sfr_reaches(m, p, a, b) :-
+    sfr_conn(m, p, a, b, "downstream").
+
+sfr_reaches(m, p, a, c) :-
+    sfr_conn(m, p, a, b, "downstream"),
+    sfr_reaches(m, p, b, c).
+
+
+% ============================================================================
+% 2. Simulation graph: exchanges, solutions, HPC partitions, and CXS references
+% ============================================================================
+
+@severity error
+@kind K7
+@message "Exchange {exg} references unknown model {m}"
+err_exchange_unknown_model(exg, m) :-
+    exchange_model(exg, m),
+    !model(m, _, _).
+
+@severity error
+@kind K7
+@message "Exchange {exg} ({etype}) expects model type {expected}, got {m} ({actual})"
+err_exchange_model_type(exg, etype, m, actual, expected) :-
+    exchange(exg, etype, m, _),
+    model(m, actual, _),
+    exchange_type_spec(etype, expected, _),
+    actual != expected.
+
+err_exchange_model_type(exg, etype, m, actual, expected) :-
+    exchange(exg, etype, _, m),
+    model(m, actual, _),
+    exchange_type_spec(etype, _, expected),
+    actual != expected.
+
+@severity error
+@kind K7
+@message "Solution {sln} references unknown model {m}"
+err_solution_unknown_model(sln, m) :-
+    solution_model(sln, m),
+    !model(m, _, _).
+
+@severity error
+@kind K8a
+@message "Model {m} is not assigned to any solution"
+err_model_unassigned_solution(m) :-
+    model(m, _, _),
+    !model_in_solution(m).
+
+@severity error
+@kind K8a
+@message "Model {m} ({mtype}) requires solution type {expected}, but is assigned to {sln} ({actual})"
+err_solution_type_mismatch(sln, actual, m, mtype, expected) :-
+    solution_model(sln, m),
+    solution(sln, actual, _),
+    model(m, mtype, _),
+    model_type_spec(mtype, expected, _),
+    expected != "",
+    actual != expected.
+
+@severity error
+@kind K7
+@message "HPC partition in {hpc} references unknown model {m}"
+err_hpc_unknown_model(hpc, m) :-
+    hpc_partition(hpc, m),
+    !model(m, _, _).
+
+@severity error
+@kind K7
+@message "Package {pkg} in model {m} references unknown cross-section idcxs={idcxs}"
+err_cxs_unknown_section(m, pkg, idcxs) :-
+    cxs_ref(m, pkg, idcxs),
+    !cxs_section(m, idcxs).
+
+
+% ============================================================================
+% 3. Mover (gwf-mvr): model visibility, roles, keys, self-move, MODELNAMES
+% ============================================================================
+
+@severity error
+@kind K7
+@message "MVR {mvr} (owner {mvr_owner}) references model {m} outside its binding scope"
+err_mvr_invalid_model(mvr_owner, mvr, m) :-
+    mvr_pkg(mvr_owner, mvr, m, _),
+    !mvr_model(mvr_owner, m).
+
+@severity error
+@kind K7
+@message "MVR {mvr} (owner {mvr_owner}) references unknown package {p} in model {m}"
+err_mvr_unknown_package(mvr_owner, mvr, m, p) :-
+    mvr_pkg(mvr_owner, mvr, m, p),
+    mvr_model(mvr_owner, m),
+    !package(m, p, _).
+
+@severity error
+@kind K7
+@message "MVR {mvr} (owner {mvr_owner}) references package {p} in model {m} without MOVER enabled"
+err_mvr_not_mover(mvr_owner, mvr, m, p) :-
+    mvr_pkg(mvr_owner, mvr, m, p),
+    package(m, p, _),
+    !mover_enabled(m, p).
+
+@severity error
+@kind K7
+@message "MVR {mvr} period {iper}: model {m} is outside binding scope of {mvr_owner}"
+err_mvr_period_invalid_model(mvr_owner, mvr, iper, m) :-
+    mvr_period(mvr_owner, mvr, iper, m, _, _, _, _, _),
+    !mvr_model(mvr_owner, m).
+
+err_mvr_period_invalid_model(mvr_owner, mvr, iper, m) :-
+    mvr_period(mvr_owner, mvr, iper, _, _, _, m, _, _),
+    !mvr_model(mvr_owner, m).
+
+@severity error
+@kind K7
+@message "MVR {mvr} period {iper}: provider {m}.{p} does not play mover_provider role"
+err_mvr_provider_not_role(mvr_owner, mvr, iper, m, p) :-
+    mvr_period(mvr_owner, mvr, iper, m, p, _, _, _, _),
+    package(m, p, _),
+    !plays_role(m, p, "mover_provider").
+
+@severity error
+@kind K7
+@message "MVR {mvr} period {iper}: receiver {m}.{p} does not play mover_receiver role"
+err_mvr_receiver_not_role(mvr_owner, mvr, iper, m, p) :-
+    mvr_period(mvr_owner, mvr, iper, _, _, _, m, p, _),
+    package(m, p, _),
+    !plays_role(m, p, "mover_receiver").
+
+@severity error
+@kind K7
+@message "MVR {mvr} period {iper}: provider id {id1} is not a valid mover_provider key of {m}.{p}"
+err_mvr_bad_provider_id(mvr_owner, mvr, iper, m, p, id1) :-
+    mvr_period(mvr_owner, mvr, iper, m, p, id1, _, _, _),
+    plays_role(m, p, "mover_provider"),
+    !role_key(m, p, "mover_provider", id1).
+
+@severity error
+@kind K7
+@message "MVR {mvr} period {iper}: receiver id {id2} is not a valid mover_receiver key of {m}.{p}"
+err_mvr_bad_receiver_id(mvr_owner, mvr, iper, m, p, id2) :-
+    mvr_period(mvr_owner, mvr, iper, _, _, _, m, p, id2),
+    plays_role(m, p, "mover_receiver"),
+    !role_key(m, p, "mover_receiver", id2).
+
+@severity error
+@kind K10
+@message "MVR {mvr} period {iper}: provider and receiver are the same ({m}.{p} id {id})"
+err_mvr_self_move(mvr_owner, mvr, iper, m, p, id) :-
+    mvr_period(mvr_owner, mvr, iper, m, p, id, m, p, id).
+
+@severity error
+@kind K5
+@message "Exchange-owned MVR {mvr} on {exg} must specify the MODELNAMES option"
+err_mvr_missing_modelnames(exg, mvr) :-
+    exchange(exg, _, _, _),
+    package(exg, mvr, "gwf-mvr"),
+    !pkg_option(exg, mvr, "modelnames", "true").
+
+@severity error
+@kind K5
+@message "Model-owned MVR {mvr} on {m} cannot specify the MODELNAMES option"
+err_mvr_unexpected_modelnames(m, mvr) :-
+    model(m, _, _),
+    package(m, mvr, "gwf-mvr"),
+    pkg_option(m, mvr, "modelnames", "true").
+
+
+% ============================================================================
+% 4. SSM, SPC, and SPCA: flow_model, mutual exclusion, roles, no_advanced_transport
+% ============================================================================
+
+@severity error
+@kind K7
+@message "SSM {ssm} in model {tm} references unknown flow package {pname} in flow model {fm}"
+err_ssm_unknown_flow_package(tm, ssm, pname, fm) :-
+    ssm_source(tm, ssm, pname, _, _),
+    flow_model(tm, fm),
+    !package(fm, pname, _).
+
+err_ssm_unknown_flow_package(tm, ssm, pname, fm) :-
+    ssm_fileinput(tm, ssm, pname, _),
+    flow_model(tm, fm),
+    !package(fm, pname, _).
+
+@severity error
+@kind K7
+@message "SSM {ssm} in model {tm} references unknown auxiliary {auxname} on {fm}.{pname}"
+err_ssm_unknown_aux(tm, ssm, pname, auxname, fm) :-
+    ssm_source(tm, ssm, pname, _, auxname),
+    flow_model(tm, fm),
+    package(fm, pname, _),
+    !pkg_aux(fm, pname, auxname).
+
+@severity error
+@kind K6
+@message "SSM {ssm} in model {tm} lists flow package {pname} in both SOURCES and FILEINPUT"
+err_ssm_duplicate_source_fileinput(tm, ssm, pname) :-
+    ssm_source(tm, ssm, pname, _, _),
+    ssm_fileinput(tm, ssm, pname, _).
+
+@severity error
+@kind K7
+@message "List SPC {spc_id} in model {tm} cannot target layer-array package {fm}.{fp}; use SPCA"
+err_spc_on_layer_array(tm, spc_id, fp, fm) :-
+    spc(spc_id, _, tm, "utl-spc", fp, _, _),
+    flow_model(tm, fm),
+    !apt_paired(tm, fp),
+    plays_role(fm, fp, "layer_array_bound").
+
+@severity error
+@kind K7
+@message "Array SPCA {spc_id} in model {tm} can only target layer-array packages (RCHA/EVTA), not {fm}.{fp}"
+err_spca_not_layer_array(tm, spc_id, fp, fm) :-
+    spc(spc_id, _, tm, "utl-spca", fp, _, _),
+    flow_model(tm, fm),
+    package(fm, fp, _),
+    !apt_paired(tm, fp),
+    !plays_role(fm, fp, "layer_array_bound").
+
+@severity error
+@kind K7
+@message "SPC {spc_id} period {iper}: bndno {bndno} is not a valid bound key of {fm}.{fp}"
+err_spc_bad_bound(tm, spc_id, iper, bndno, fm, fp) :-
+    spc(spc_id, _, tm, "utl-spc", fp, _, _),
+    flow_model(tm, fm),
+    !apt_paired(tm, fp),
+    plays_role(fm, fp, "bound"),
+    spc_entry(spc_id, iper, bndno),
+    !role_key(fm, fp, "bound", bndno).
+
+@severity error
+@kind K3
+@message "SPC {spc_id} in model {tm} has maxbound {spc_mb} smaller than flow package {fm}.{fp} maxbound {fp_mb}"
+err_spc_maxbound_too_small(tm, spc_id, fp, fm, spc_mb, fp_mb) :-
+    spc(spc_id, _, tm, "utl-spc", fp, _, spc_mb),
+    flow_model(tm, fm),
+    !apt_paired(tm, fp),
+    pkg_dim(fm, fp, "maxbound", fp_mb),
+    spc_mb < fp_mb.
+
+
+% ============================================================================
+% 5. Observations (utl-obs): observable role, obstype, wire forms, BOUNDNAMES
+% ============================================================================
+
+@severity error
+@kind K7
+@message "OBS target {owner}.{target} ({target_type}) does not implement the observable role"
+err_obs_unobservable_target(owner, target, target_type) :-
+    obs_entry(owner, target, target_type, _, _, _, _, _),
+    !role_impl("observable", target_type, _, _, _).
+
+@severity error
+@kind K2
+@message "OBS on {owner}.{target} ({target_type}): unknown observation type {obstype}"
+err_obs_unknown_type(owner, target, target_type, obstype) :-
+    obs_entry(owner, target, target_type, obstype, _, _, _, _),
+    role_impl("observable", target_type, _, _, _),
+    !obs_type_exists(target_type, obstype).
+
+@severity error
+@kind K4
+@message "OBS on {owner}.{target} ({target_type}) type {obstype}: invalid id form ({id_kind}, {id2_kind})"
+err_obs_invalid_form(owner, target, target_type, obstype, id_kind, id2_kind) :-
+    obs_entry(owner, target, target_type, obstype, id_kind, _, id2_kind, _),
+    obs_type_exists(target_type, obstype),
+    !obs_form(target_type, obstype, id_kind, id2_kind, _).
+
+@severity error
+@kind K4
+@message "OBS on {owner}.{target} ({target_type}) type {obstype} uses a boundname without BOUNDNAMES enabled"
+err_obs_boundname_without_option(owner, target, target_type, obstype) :-
+    obs_entry(owner, target, target_type, obstype, id_kind, _, id2_kind, _),
+    obs_form(target_type, obstype, id_kind, id2_kind, true),
+    !pkg_option(owner, target, "boundnames", "true").
+
+@severity error
+@kind K7
+@message "OBS on {owner}.{target} type {obstype} references unknown boundname {bname}"
+err_obs_unknown_boundname(owner, target, obstype, bname) :-
+    obs_entry(owner, target, target_type, obstype, "boundname", bname, id2_kind, _),
+    obs_form(target_type, obstype, "boundname", id2_kind, true),
+    pkg_option(owner, target, "boundnames", "true"),
+    !pkg_boundname(owner, target, bname).
+
+err_obs_unknown_boundname(owner, target, obstype, bname) :-
+    obs_entry(owner, target, target_type, obstype, id_kind, _, "boundname", bname),
+    obs_form(target_type, obstype, id_kind, "boundname", true),
+    pkg_option(owner, target, "boundnames", "true"),
+    !pkg_boundname(owner, target, bname).
+
+
+% ============================================================================
+% 6. Option coherence (K5)
+% ============================================================================
+
+@severity error
+@kind K5
+@message "NPF package {p} in model {m}: PERCHED cannot be used with NEWTON"
+err_npf_newton_perched(m, p) :-
+    package(m, p, "gwf-npf"),
+    pkg_option(m, p, "perched", "true"),
+    pkg_option(m, m, "newton", "true").
+
+@severity error
+@kind K5
+@message "NPF package {p} in model {m}: ALTERNATIVE_CELL_AVERAGING cannot be used with XT3D"
+err_npf_alt_avg_xt3d(m, p) :-
+    package(m, p, "gwf-npf"),
+    pkg_option(m, p, "alternative_cell_averaging", _),
+    pkg_option(m, p, "xt3d", "true").
+
+@severity error
+@kind K5
+@message "SFR package {p} in model {m}: ATS_COURANT requires STORAGE"
+err_sfr_ats_courant_no_storage(m, p) :-
+    package(m, p, "gwf-sfr"),
+    pkg_option(m, p, "ats_courant", "true"),
+    !pkg_option(m, p, "storage", "true").
+
+@severity error
+@kind K5
+@message "SFR package {p} in model {m}: UNIT_CONVERSION cannot be combined with LENGTH_CONVERSION or TIME_CONVERSION"
+err_sfr_unit_and_length_time_conv(m, p) :-
+    package(m, p, "gwf-sfr"),
+    pkg_option(m, p, "unit_conversion", _),
+    pkg_option(m, p, opt, _),
+    opt in {"length_conversion", "time_conversion"}.
+
+@severity error
+@kind K7
+@message "Package {p} in model {m}: AUXMULTNAME {auxname} is not declared in AUXILIARY"
+err_auxmultname_missing_aux(m, p, auxname) :-
+    pkg_option(m, p, "auxmultname", auxname),
+    !pkg_aux(m, p, auxname).
+
+
+% ============================================================================
+% 7. Package co-occurrence (K8a) and cross-component consistency (K8b)
+% ============================================================================
+
+@severity error
+@kind K8a
+@message "Model {m} ({mtype}) is missing a required discretization package"
+err_model_missing_dis(m, mtype) :-
+    model(m, mtype, _),
+    model_type_spec(mtype, _, _),
+    !model_has_dis(m).
+
+@severity error
+@kind K8a
+@message "Transport model {tm} requires an MVT/MVE package because flow model {fm} has MVR active"
+err_mvr_requires_mvt(tm, fm) :-
+    flow_model(tm, fm),
+    model_has_mover(fm),
+    !model_has_mvt(tm).
+
+@severity error
+@kind K8a
+@message "Advanced transport package {p} ({ptype}) in model {tm} requires {flow_type} package {fp} in flow model {fm}"
+err_apt_missing_flow_pkg(tm, p, ptype, fp, flow_type, fm) :-
+    flow_model(tm, fm),
+    apt_target_flow_pkg(tm, p, ptype, fp),
+    apt_component(ptype, flow_type),
+    !package(fm, fp, flow_type).
+
+@severity error
+@kind K8a
+@message "Model {m} cannot use XT3D in NPF together with a GNC package"
+err_xt3d_with_gnc(m) :-
+    package(m, npf, "gwf-npf"),
+    pkg_option(m, npf, "xt3d", "true"),
+    package(m, _, "gwf-gnc").
+
+@severity error
+@kind K8a
+@message "LAK package {p} in model {m}: IMPLICIT cannot be used with BUY"
+err_lak_implicit_with_buy(m, p) :-
+    package(m, p, "gwf-lak"),
+    pkg_option(m, p, "implicit", "true"),
+    package(m, _, "gwf-buy").
+
+@severity error
+@kind K8a
+@message "OLF model {m} requires a DFW package"
+err_olf_missing_dfw(m) :-
+    model(m, "olf-nam", _),
+    !package(m, _, "olf-dfw").
+
+@severity error
+@kind L
+@message "Layer-array package {p} ({ptype}) in model {m} is not supported on DISU grids"
+err_array_input_disu(m, p, ptype) :-
+    model(m, _, "gwf-disu"),
+    package(m, p, ptype),
+    ptype in {"gwf-rcha", "gwf-evta"}.
+
+@severity error
+@kind K8b
+@message "Exchange {exg}: coupled models {m1} and {m2} are not assigned to the same solution"
+err_exchange_different_solutions(exg, m1, m2) :-
+    exchange(exg, etype, m1, m2),
+    etype in {"exg-gwfgwf", "exg-gwtgwt", "exg-gwegwe"},
+    model_in_solution(m1),
+    model_in_solution(m2),
+    !same_solution(m1, m2).
+
+@severity error
+@kind K8b
+@message "Exchange {exg}: flow model {fm} and transport model {tm} have mismatched grid dimensions"
+err_flow_transport_grid_mismatch(exg, fm, tm) :-
+    exchange(exg, etype, fm, tm),
+    etype in {"exg-gwfgwt", "exg-gwfgwe"},
+    model_grid_dim(fm, _, _, _, _, _),
+    model_grid_dim(tm, _, _, _, _, _),
+    !grids_match(fm, tm).
+
+
+% ============================================================================
+% 8. Structural, physical, and recursive graph constraints (K10)
+% ============================================================================
+
+@severity error
+@kind K10
+@message "Model {m} node {node}: cell top ({top}) must be greater than bottom ({bot})"
+err_cell_top_le_bot(m, node, top, bot) :-
+    grid_cell(m, node, top, bot, idomain),
+    idomain > 0,
+    top <= bot.
+
+@severity error
+@kind K7
+@message "Package {pkg} in model {m} period {iper}: boundary cell {node} is inactive (idomain <= 0)"
+err_bnd_inactive_cell(m, pkg, iper, node) :-
+    bnd_cell(m, pkg, iper, node),
+    grid_cell(m, node, _, _, idomain),
+    idomain <= 0.
+
+@severity error
+@kind K10
+@message "SFR package {p} in model {m}: reach connection {a} -> {b} is not reciprocal"
+err_sfr_conn_not_reciprocal(m, p, a, b) :-
+    sfr_conn(m, p, a, b, "downstream"),
+    !sfr_conn(m, p, b, a, "upstream").
+
+err_sfr_conn_not_reciprocal(m, p, a, b) :-
+    sfr_conn(m, p, a, b, "upstream"),
+    !sfr_conn(m, p, b, a, "downstream").
+
+@severity warning
+@kind K10
+@message "SFR package {p} in model {m}: reach {r} participates in a directed cycle"
+warn_sfr_cycle(m, p, r) :-
+    sfr_reaches(m, p, r, r).
