@@ -1762,27 +1762,34 @@ class Mf6FileSpecs(BaseModel):
         """Return input dimension names declared directly on ``component_name``."""
         return set((self.components[component_name].dims or {}).keys())
 
+    def dim_visible_to(
+        self,
+        provider_name: str,
+        requester_name: str,
+        scope: Literal["component", "model", "simulation"],
+    ) -> bool:
+        """Return whether a dim with ``scope`` on ``provider_name`` reaches ``requester_name``."""
+        if provider_name == requester_name:
+            return True
+        if scope == "simulation":
+            return True
+        requester = self.components[requester_name]
+        if scope == "component":
+            return provider_name in _parents_as_set(requester.parent)
+        provider = self.components[provider_name]
+        req_model_parents = list(self._parents_in_models(requester.parent))
+        return _receives_from(req_model_parents, provider.parent, requester_name=requester_name)
+
     def input_dims(self, component_name: str) -> set[str]:
         """Return all input dimension names visible to ``component_name``."""
         component = self.components[component_name]
         visible = set((component.dims or {}).keys())
-        req_parent = component.parent
-        req_model_parents = list(self._parents_in_models(req_parent))
         for cname, c in self.components.items():
             if cname == component_name:
                 continue
             for dim_name, dim in (c.dims or {}).items():
-                match dim.scope:
-                    case "simulation":
-                        visible.add(dim_name)
-                    case "model":
-                        if _receives_from(
-                            req_model_parents, c.parent, requester_name=component_name
-                        ):
-                            visible.add(dim_name)
-                    case "component":
-                        if cname in _parents_as_set(req_parent):
-                            visible.add(dim_name)
+                if self.dim_visible_to(cname, component_name, dim.scope):
+                    visible.add(dim_name)
         return visible
 
     @model_validator(mode="after")

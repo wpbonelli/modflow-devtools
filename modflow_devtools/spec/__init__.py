@@ -2,8 +2,18 @@
 
 from modflow_devtools.spec.formats import (
     CURRENT_FILE_SPEC_VERSION,
+    CURRENT_MEMORY_SPEC_VERSION,
+    MemoryArray,
+    MemoryComponentSpec,
+    MemoryScalar,
     Mf6FileSpecs,
+    Mf6MemorySpecs,
     PeriodPersistence,
+    RuntimeDim,
+    check_memory_strict,
+    convert_memory_component,
+    convert_memory_dfns,
+    validate_memory,
 )
 from modflow_devtools.spec.formats.mf6_files import convert_component, convert_dfns
 from modflow_devtools.spec.logical import (
@@ -36,6 +46,7 @@ from modflow_devtools.spec.logical import (
 
 __all__ = [
     "CURRENT_FILE_SPEC_VERSION",
+    "CURRENT_MEMORY_SPEC_VERSION",
     "ConceptSpec",
     "DerivationStage",
     "DerivedAttr",
@@ -45,7 +56,11 @@ __all__ = [
     "LensKind",
     "LogicalComponent",
     "LogicalSpec",
+    "MemoryArray",
+    "MemoryComponentSpec",
+    "MemoryScalar",
     "Mf6FileSpecs",
+    "Mf6MemorySpecs",
     "ModelTypeSpec",
     "OptionAttribute",
     "OptionCatalog",
@@ -57,12 +72,17 @@ __all__ = [
     "RoleImpl",
     "RoleKeyKind",
     "RoleSpec",
+    "RuntimeDim",
     "SimulationGraph",
     "ValidationIssue",
     "VariantLens",
     "check_logical_strict",
+    "check_memory_strict",
     "convert_component",
     "convert_dfns",
+    "convert_memory_component",
+    "convert_memory_dfns",
     "load_logical",
     "validate_logical",
+    "validate_memory",
 ]

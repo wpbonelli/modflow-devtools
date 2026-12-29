@@ -1,0 +1,461 @@
+{
+  "$defs": {
+    "MemoryArray": {
+      "additionalProperties": false,
+      "description": "Rank >= 1 runtime memory variable accessible via the MODFLOW 6 API.",
+      "properties": {
+        "set_in": {
+          "anyOf": [
+            {
+              "enum": [
+                "ar",
+                "mc",
+                "rp",
+                "ad",
+                "fc",
+                "ca",
+                "cq"
+              ],
+              "type": "string"
+            },
+            {
+              "items": {
+                "enum": [
+                  "ar",
+                  "mc",
+                  "rp",
+                  "ad",
+                  "fc",
+                  "ca",
+                  "cq"
+                ],
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Set In"
+        },
+        "readonly": {
+          "default": false,
+          "title": "Readonly",
+          "type": "boolean"
+        },
+        "settable": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Settable"
+        },
+        "logical_source": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Logical Source"
+        },
+        "file_source": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "File Source"
+        },
+        "encoding_flags": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Encoding Flags"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "budget": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Budget"
+        },
+        "output": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Output"
+        },
+        "obs_type": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Obs Type"
+        },
+        "type": {
+          "const": "array",
+          "default": "array",
+          "title": "Type",
+          "type": "string"
+        },
+        "dtype": {
+          "enum": [
+            "integer",
+            "double",
+            "string",
+            "logical"
+          ],
+          "title": "Dtype",
+          "type": "string"
+        },
+        "shape": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Shape",
+          "type": "array"
+        }
+      },
+      "required": [
+        "dtype"
+      ],
+      "title": "MemoryArray",
+      "type": "object"
+    },
+    "MemoryScalar": {
+      "additionalProperties": false,
+      "description": "Rank-0 runtime memory variable accessible via the MODFLOW 6 API.",
+      "properties": {
+        "set_in": {
+          "anyOf": [
+            {
+              "enum": [
+                "ar",
+                "mc",
+                "rp",
+                "ad",
+                "fc",
+                "ca",
+                "cq"
+              ],
+              "type": "string"
+            },
+            {
+              "items": {
+                "enum": [
+                  "ar",
+                  "mc",
+                  "rp",
+                  "ad",
+                  "fc",
+                  "ca",
+                  "cq"
+                ],
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Set In"
+        },
+        "readonly": {
+          "default": false,
+          "title": "Readonly",
+          "type": "boolean"
+        },
+        "settable": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Settable"
+        },
+        "logical_source": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Logical Source"
+        },
+        "file_source": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "File Source"
+        },
+        "encoding_flags": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Encoding Flags"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "budget": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Budget"
+        },
+        "output": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Output"
+        },
+        "obs_type": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Obs Type"
+        },
+        "type": {
+          "enum": [
+            "integer",
+            "double",
+            "string",
+            "logical"
+          ],
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "title": "MemoryScalar",
+      "type": "object"
+    },
+    "RuntimeDim": {
+      "additionalProperties": false,
+      "description": "Named dimension established by MODFLOW 6 at runtime.\n\nValid only in runtime memory array shapes, never in Layer 3a input-file\nshapes. ``set_in`` names the simulation hook in which the dimension is first\nestablished (e.g., ``\"ar\"`` at grid allocation, ``\"rp\"`` each stress period).",
+      "properties": {
+        "set_in": {
+          "enum": [
+            "ar",
+            "mc",
+            "rp",
+            "ad",
+            "fc",
+            "ca",
+            "cq"
+          ],
+          "title": "Set In",
+          "type": "string"
+        },
+        "scope": {
+          "default": "component",
+          "enum": [
+            "component",
+            "model",
+            "simulation"
+          ],
+          "title": "Scope",
+          "type": "string"
+        }
+      },
+      "required": [
+        "set_in"
+      ],
+      "title": "RuntimeDim",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Runtime Memory Manager specification for a single MODFLOW 6 component.",
+  "properties": {
+    "schema_version": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": "2.0.0.dev0",
+      "title": "Schema Version"
+    },
+    "component": {
+      "title": "Component",
+      "type": "string"
+    },
+    "runtime_dims": {
+      "anyOf": [
+        {
+          "additionalProperties": {
+            "$ref": "#/$defs/RuntimeDim"
+          },
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Runtime Dims"
+    },
+    "variables": {
+      "additionalProperties": {
+        "discriminator": {
+          "mapping": {
+            "array": "#/$defs/MemoryArray",
+            "double": "#/$defs/MemoryScalar",
+            "integer": "#/$defs/MemoryScalar",
+            "logical": "#/$defs/MemoryScalar",
+            "string": "#/$defs/MemoryScalar"
+          },
+          "propertyName": "type"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/$defs/MemoryScalar"
+          },
+          {
+            "$ref": "#/$defs/MemoryArray"
+          }
+        ]
+      },
+      "title": "Variables",
+      "type": "object"
+    }
+  },
+  "required": [
+    "component"
+  ],
+  "title": "MemoryComponentSpec",
+  "type": "object"
+}
