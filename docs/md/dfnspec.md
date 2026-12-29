@@ -210,7 +210,7 @@ Error predicates (conventionally named `err_*`) carry annotations immediately pr
 
 ```prolog
 @severity error
-@kind K7
+@kind reference
 @message "Exchange {exg} references unknown model {m}"
 err_exchange_unknown_model(exg, m) :-
     exchange_model(exg, m),
@@ -218,7 +218,7 @@ err_exchange_unknown_model(exg, m) :-
 ```
 
 - `@severity`: `"error"` or `"warning"`.
-- `@kind`: constraint category tag (`K5` option coherence, `K7` cross-component references, `K8` co-occurrence and cross-component consistency, `K10` geometry and graph structure).
+- `@kind`: constraint category tag (such as `reference`, `option_coherence`, `co_occurrence`, `consistency`, `uniqueness`, `domain`, `shape`, `conditional`, `layout`, or `structural`).
 - `@message`: format template whose `{var}` placeholders must match the head variables of the predicate.
 
 ### Base predicates and derived relations
@@ -237,7 +237,7 @@ From these base tables, `constraints.dl` derives graph relations once and reuses
 - `apt_paired(tm, fp)`: whether flow package `fp` has an advanced transport package paired with it in `tm`.
 - `sfr_reaches(m, p, a, b)`: transitive downstream reachability in SFR networks.
 
-The rules check simulation graph integrity, SSM/SPC pairing and mutual exclusion, MVR package/mover/provider/receiver validity, all `utl-obs` target/type/ID/boundname checks, K5 option coherence, K8 co-occurrence (`MVR` with `MVT`/`MVE`, `LKT`/`SFT`/`MWT`/`UZT` with their flow counterparts, exchange grid agreement), and K10 geometry and SFR acyclicity.
+The rules check simulation graph integrity, SSM/SPC pairing and mutual exclusion, MVR package/mover/provider/receiver validity, all `utl-obs` target/type/ID/boundname checks, option coherence (such as NPF `PERCHED` with `NEWTON`), package co-occurrence (`MVR` with `MVT`/`MVE`, `LKT`/`SFT`/`MWT`/`UZT` with their flow counterparts, exchange grid agreement), and structural checks (cell top/bottom elevation and SFR reach acyclicity).
 
 ### Static checking and SQLite compilation
 
