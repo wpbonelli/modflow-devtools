@@ -153,7 +153,7 @@ def validate_memory(
 
             # 4. encoding_flags must name layout/mixed options in options.toml AND on component.
             for flag in var.encoding_flags or []:
-                opt_spec = logical.options.options.get(flag)
+                opt_spec = logical.option_spec(cname, flag)
                 if opt_spec is None:
                     issues.append(
                         ValidationIssue(
@@ -189,7 +189,7 @@ def validate_memory(
             if var.settable is True and isinstance(var.file_source, str):
                 top_opt = _locate_option_name(file_comp, var.file_source)
                 if top_opt is not None:
-                    opt_spec = logical.options.options.get(top_opt)
+                    opt_spec = logical.option_spec(cname, top_opt)
                     if opt_spec is not None and opt_spec.label in ("directive", "layout"):
                         issues.append(
                             ValidationIssue(

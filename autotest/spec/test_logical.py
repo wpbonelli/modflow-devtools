@@ -53,7 +53,8 @@ def test_load_packaged_logical_spec(logical_spec: LogicalSpec):
     assert {"mover_provider", "mover_receiver", "bound", "layer_array_bound"} == set(
         logical_spec.roles.roles
     )
-    assert len(logical_spec.options.options) >= 246
+    assert len(logical_spec.options.common) >= 25
+    assert len(logical_spec.options.components) >= 60
     assert len(logical_spec.simulation.variants) == 8
 
 
@@ -138,8 +139,23 @@ def test_option_spec_stage_validation():
     with pytest.raises(ValidationError, match="run"):
         OptionSpec(label="layout", stage="run")
 
-    cat = OptionCatalog(options={"foo": OptionSpec(label="logical")})
-    assert cat.classify("foo").label == "logical"
+    cat = OptionCatalog(
+        common={"save_flows": OptionSpec(label="directive")},
+        components={
+            "gwf-wel": {"auto_flow_reduce": OptionSpec(label="logical")},
+            "gwf-foo": {"save_flows": OptionSpec(label="logical")},
+        },
+    )
+    assert cat.classify("save_flows", "gwf-wel").label == "directive"
+    assert cat.classify("auto_flow_reduce", "gwf-wel").label == "logical"
+    assert cat.classify("auto_flow_reduce", "gwf-welg", base="gwf-wel").label == "logical"
+    assert cat.classify("save_flows", "gwf-foo").label == "logical"
+
+    with pytest.raises(ValidationError, match="duplicates common entry"):
+        OptionCatalog(
+            common={"save_flows": OptionSpec(label="directive")},
+            components={"gwf-wel": {"save_flows": OptionSpec(label="directive")}},
+        )
 
 
 def test_logical_spec_rejects_non_layout_variant_option():
@@ -148,7 +164,7 @@ def test_logical_spec_rejects_non_layout_variant_option():
         variants={"gwf-rcha": VariantSpec(base="gwf-rch", option="save_flows")},
     )
     roles = RoleCatalog(roles={})
-    opts = OptionCatalog(options={"save_flows": OptionSpec(label="directive")})
+    opts = OptionCatalog(common={"save_flows": OptionSpec(label="directive")})
 
     with pytest.raises(ValidationError, match="expected 'layout' or 'mixed'"):
         LogicalSpec(simulation=sim, roles=roles, options=opts)
@@ -157,7 +173,7 @@ def test_logical_spec_rejects_non_layout_variant_option():
 def test_validate_logical_detects_unmapped_option():
     sim = SimulationGraph(entities={"package": EntitySpec()})
     roles = RoleCatalog(roles={})
-    opts = OptionCatalog(options={})
+    opts = OptionCatalog()
     spec = LogicalSpec(simulation=sim, roles=roles, options=opts)
 
     pkg = Package(
@@ -177,6 +193,16 @@ def test_validate_logical_detects_unmapped_option():
         check_logical_strict(spec, dfns)
 
 
+def test_validate_logical_detects_unknown_option_component():
+    sim = SimulationGraph(entities={"package": EntitySpec()})
+    roles = RoleCatalog(roles={})
+    opts = OptionCatalog(components={"gwf-missing": {"foo": OptionSpec(label="logical")}})
+    spec = LogicalSpec(simulation=sim, roles=roles, options=opts)
+    dfns = Dfns(components={"gwf-foo": Package(name="gwf-foo")})
+    issues = validate_logical(spec, dfns)
+    assert [i.check for i in issues] == ["option_component"]
+
+
 def test_validate_logical_detects_bad_role_and_hosts():
     sim = SimulationGraph(
         entities={
@@ -188,7 +214,7 @@ def test_validate_logical_detects_bad_role_and_hosts():
             "model": EntitySpec(owner="simulation", key="name"),
         }
     )
-    opts = OptionCatalog(options={"mover": OptionSpec(label="logical")})
+    opts = OptionCatalog(common={"mover": OptionSpec(label="logical")})
     roles = RoleCatalog(
         roles={
             "mover_provider": RoleSpec(

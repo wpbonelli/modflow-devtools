@@ -219,18 +219,60 @@ class OptionSpec(BaseModel):
 
 
 class OptionCatalog(BaseModel):
-    """Canonical classification of all distinct MODFLOW 6 option names (`options.toml`)."""
+    """Classification of MODFLOW 6 option fields (`options.toml`).
+
+    Cross-cutting options shared across many components live in ``common``.
+    Component-owned options and per-component overrides live in ``components``.
+    """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     schema_version: str = CURRENT_LOGICAL_VERSION
-    options: dict[str, OptionSpec]
+    common: dict[str, OptionSpec] = Field(default_factory=dict)
+    components: dict[str, dict[str, OptionSpec]] = Field(default_factory=dict)
 
-    def classify(self, option_name: str) -> OptionSpec:
-        """Return the classification for ``option_name``."""
-        if option_name not in self.options:
-            raise KeyError(f"Option {option_name!r} is not classified in logical/options.toml")
-        return self.options[option_name]
+    @model_validator(mode="after")
+    def _validate_no_redundant_overrides(self) -> OptionCatalog:
+        for cname, opts in self.components.items():
+            for opt_name, spec in opts.items():
+                if opt_name in self.common and self.common[opt_name] == spec:
+                    raise ValueError(
+                        f"Component {cname!r} option {opt_name!r} duplicates common entry; "
+                        "omit it unless overriding"
+                    )
+        return self
+
+    def get(
+        self,
+        option_name: str,
+        component: str | None = None,
+        *,
+        base: str | None = None,
+    ) -> OptionSpec | None:
+        """Return the classification for ``option_name`` on ``component``, or ``None``."""
+        if component is not None:
+            comp_opts = self.components.get(component)
+            if comp_opts is not None and option_name in comp_opts:
+                return comp_opts[option_name]
+        if base is not None:
+            base_opts = self.components.get(base)
+            if base_opts is not None and option_name in base_opts:
+                return base_opts[option_name]
+        return self.common.get(option_name)
+
+    def classify(
+        self,
+        option_name: str,
+        component: str | None = None,
+        *,
+        base: str | None = None,
+    ) -> OptionSpec:
+        """Return the classification for ``option_name`` on ``component``."""
+        spec = self.get(option_name, component, base=base)
+        if spec is None:
+            ctx = f" on component {component!r}" if component is not None else ""
+            raise KeyError(f"Option {option_name!r}{ctx} is not classified in logical/options.toml")
+        return spec
 
 
 class LogicalComponent(BaseModel):
@@ -285,7 +327,7 @@ class LogicalSpec(BaseModel):
     @model_validator(mode="after")
     def _validate_internal_consistency(self) -> LogicalSpec:
         for vname, vspec in self.simulation.variants.items():
-            opt_spec = self.options.options.get(vspec.option)
+            opt_spec = self.option_spec(vname, vspec.option)
             if opt_spec is None:
                 raise ValueError(
                     f"Variant {vname!r}: option {vspec.option!r} is not in options.toml"
@@ -296,17 +338,41 @@ class LogicalSpec(BaseModel):
                     f"{opt_spec.label!r}, expected 'layout' or 'mixed'"
                 )
         for rname, rspec in self.roles.roles.items():
-            if rspec.gate_option is not None and rspec.gate_option not in self.options.options:
-                raise ValueError(
-                    f"Role {rname!r}: gate_option {rspec.gate_option!r} is not in options.toml"
-                )
+            if rspec.gate_option is not None:
+                if rspec.implementations:
+                    for comp_name in rspec.implementations:
+                        if self.option_spec(comp_name, rspec.gate_option) is None:
+                            raise ValueError(
+                                f"Role {rname!r} on {comp_name!r}: gate_option "
+                                f"{rspec.gate_option!r} is not in options.toml"
+                            )
+                elif self.options.get(rspec.gate_option) is None:
+                    raise ValueError(
+                        f"Role {rname!r}: gate_option {rspec.gate_option!r} is not in options.toml"
+                    )
             for comp_name, impl in rspec.implementations.items():
-                if impl.when is not None and impl.when not in self.options.options:
+                if impl.when is not None and self.option_spec(comp_name, impl.when) is None:
                     raise ValueError(
                         f"Role {rname!r} on {comp_name!r}: when {impl.when!r} is not in "
                         "options.toml"
                     )
         return self
+
+    def option_spec(self, component_name: str, option_name: str) -> OptionSpec | None:
+        """Return the option classification for ``option_name`` on ``component_name``."""
+        return self.options.get(
+            option_name,
+            component_name,
+            base=self.base_component(component_name),
+        )
+
+    def classify_option(self, component_name: str, option_name: str) -> OptionSpec:
+        """Return the option classification for ``option_name`` on ``component_name``."""
+        return self.options.classify(
+            option_name,
+            component_name,
+            base=self.base_component(component_name),
+        )
 
     def base_component(self, component_name: str) -> str | None:
         """Return the base component for an alternate-encoding variant, or None."""
@@ -338,7 +404,7 @@ class LogicalSpec(BaseModel):
         options_block = blocks.get("options")
         if options_block is not None:
             for opt_name in options_block.fields:
-                spec = self.options.classify(opt_name)
+                spec = self.classify_option(component.name, opt_name)
                 match spec.label:
                     case "logical":
                         logical_opts.append(opt_name)

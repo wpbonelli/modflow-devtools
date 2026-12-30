@@ -93,12 +93,21 @@ def _resolve_local_path(component: AnyComponent, path: str) -> Any | None:
 
 def _validate_options_coverage(spec: LogicalSpec, dfns: AnyFileSpecs) -> list[ValidationIssue]:
     issues: list[ValidationIssue] = []
+    for cname in sorted(spec.options.components):
+        if cname not in dfns.components:
+            issues.append(
+                ValidationIssue(
+                    check="option_component",
+                    subject=cname,
+                    message=f"Component {cname!r} in logical/options.toml does not exist in DFNs",
+                )
+            )
     for cname, comp in sorted(dfns.components.items()):
         opt_block = (comp.blocks or {}).get("options")
         if opt_block is None:
             continue
         for opt_name in opt_block.fields:
-            if opt_name not in spec.options.options:
+            if spec.option_spec(cname, opt_name) is None:
                 issues.append(
                     ValidationIssue(
                         check="option_coverage",

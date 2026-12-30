@@ -222,7 +222,7 @@ def _resolve_sources(
             return None, None
         bname, top_name = _locate_field(file_comp, file_source)
         if bname == "options" and top_name is not None:
-            opt_spec = logical.options.options.get(top_name)
+            opt_spec = logical.option_spec(file_comp.name, top_name)
             if opt_spec is not None and opt_spec.label in ("directive", "layout"):
                 return None, file_source
             return file_source, file_source
@@ -252,7 +252,7 @@ def _is_settable(
     if isinstance(file_source, str):
         bname, top_name = _locate_field(file_comp, file_source)
         if bname == "options" and top_name is not None:
-            opt_spec = logical.options.options.get(top_name)
+            opt_spec = logical.option_spec(file_comp.name, top_name)
             if opt_spec is not None and opt_spec.label in ("directive", "layout"):
                 return False
         if bname == "dimensions":
@@ -265,7 +265,7 @@ def _is_settable(
     if bname in ("nonlinear", "linear"):
         return True
     if bname == "options" and top_name is not None and dtype == "double":
-        opt_spec = logical.options.options.get(top_name)
+        opt_spec = logical.option_spec(file_comp.name, top_name)
         if opt_spec is not None and opt_spec.label in ("logical", "mixed"):
             return True
     return False

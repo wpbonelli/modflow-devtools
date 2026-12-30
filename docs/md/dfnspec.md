@@ -144,9 +144,12 @@ Observation dispatch is derived directly from `[observations]` tables in `format
 
 ### Option catalog
 
-`logical/options.toml` classifies every option field across all MODFLOW 6 components in one canonical catalog.
+`logical/options.toml` classifies option fields across MODFLOW 6 components using two tables:
 
-Each entry in `[options.<name>]` declares:
+- `[common.<name>]`: cross-cutting options shared across many components (such as `save_flows`, `print_input`, `auxiliary`, `boundnames`, `obs_filerecord`, `ts_filerecord`, `mover`, discretization georeferencing options, and variant switches `readasarrays`/`readarraygrid`).
+- `[components.<component>.<name>]`: component-owned options and any per-component overrides of `[common]` entries. Alternate-encoding variants declared in `simulation.toml` inherit options from their base component unless overridden.
+
+Resolution checks `[components.<component>]`, then `[components.<base>]` for variants, and finally `[common]`. Each entry declares:
 
 - `label`: `"logical" | "layout" | "directive" | "mixed"`.
   - `logical`: changes the physical or mathematical problem solved by MODFLOW 6 (e.g., `newton`, `perched`, `mover`, `surf_rate_specified`).
