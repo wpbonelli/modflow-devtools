@@ -10,8 +10,7 @@ from unittest.mock import patch
 import pytest
 
 from modflow_devtools.spec import (
-    CURRENT_FILE_SPEC_VERSION,
-    CURRENT_MEMORY_SPEC_VERSION,
+    CURRENT_SPEC_VERSION,
     LocalSpecRegistry,
     LogicalSpec,
     Mf6FileSpecs,
@@ -49,8 +48,8 @@ def test_local_registry_legacy_dfn_dir(
 ):
     logical, files, memory = converted_specs
     assert snapshot_registry.path == SNAPSHOT_V2_DEV3.resolve()
-    assert files.schema_version == CURRENT_FILE_SPEC_VERSION
-    assert memory.schema_version == CURRENT_MEMORY_SPEC_VERSION
+    assert files.schema_version == CURRENT_SPEC_VERSION
+    assert memory.schema_version == CURRENT_SPEC_VERSION
     assert "sim-nam" in files.components
     assert "gwf-npf" in memory.components
     check_logical_strict(logical, files)
@@ -201,8 +200,8 @@ def test_remote_registry_converts_cached_legacy_dfns_without_network(tmp_path: P
         loaded_memory = registry.memory()
 
     mock_open.assert_not_called()
-    assert loaded_files.schema_version == CURRENT_FILE_SPEC_VERSION
-    assert loaded_memory.schema_version == CURRENT_MEMORY_SPEC_VERSION
+    assert loaded_files.schema_version == CURRENT_SPEC_VERSION
+    assert loaded_memory.schema_version == CURRENT_SPEC_VERSION
     assert "gwf-chd" in loaded_files.components
     assert "gwf-npf" in loaded_memory.components
 

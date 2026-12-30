@@ -279,7 +279,7 @@ def convert_memory_component(
             variables[vname] = memory.Scalar(type=mv.type, **common)
 
     return memory.Component(
-        schema_version=memory.CURRENT_MEMORY_SPEC_VERSION,
+        schema_version=memory.CURRENT_SPEC_VERSION,
         component=legacy_comp.name,
         runtime_dims=runtime_dims,
         variables=variables,

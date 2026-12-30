@@ -24,12 +24,11 @@ from pydantic import (
     Field as PydanticField,
 )
 
-from modflow_devtools.spec._common import to_toml_safe
+from modflow_devtools.spec._common import CURRENT_SPEC_VERSION, to_toml_safe
 
 if TYPE_CHECKING:
     from modflow_devtools.spec.formats.mf6_files.schema import Mf6FileSpecs
 
-CURRENT_MEMORY_SPEC_VERSION = "0.1.0"
 
 _IDENT_RE = re.compile(r"^[A-Za-z_]\w*$")
 _DIM_RE = re.compile(r"^[A-Za-z_]\w*$")
@@ -153,7 +152,7 @@ Variable = Annotated[
 class Component(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    schema_version: str | None = CURRENT_MEMORY_SPEC_VERSION
+    schema_version: str | None = CURRENT_SPEC_VERSION
     component: str
     runtime_dims: dict[str, RuntimeDim] | None = None
     variables: dict[str, Variable] = PydanticField(default_factory=dict)
@@ -192,7 +191,7 @@ class Component(BaseModel):
             data["schema_version"] = self.schema_version
         data["component"] = self.component
         ordered = {
-            "schema_version": data.pop("schema_version", CURRENT_MEMORY_SPEC_VERSION),
+            "schema_version": data.pop("schema_version", CURRENT_SPEC_VERSION),
             "component": data.pop("component"),
             **data,
         }
@@ -210,7 +209,7 @@ class Mf6MemorySpecs(BaseModel):
         for spec in self.components.values():
             if spec.schema_version is not None:
                 return spec.schema_version
-        return CURRENT_MEMORY_SPEC_VERSION
+        return CURRENT_SPEC_VERSION
 
     @model_validator(mode="after")
     def _validate_collection(self) -> Mf6MemorySpecs:

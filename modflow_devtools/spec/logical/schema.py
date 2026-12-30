@@ -10,7 +10,7 @@ from typing import Annotated, Any, Literal
 import tomli
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, model_validator
 
-CURRENT_LOGICAL_VERSION = "0.1.0"
+from modflow_devtools.spec._common import CURRENT_SPEC_VERSION
 
 _IDENT_RE = re.compile(r"^[A-Za-z_]\w*$")
 _DEFAULT_DATA_DIR = Path(__file__).parent
@@ -47,7 +47,7 @@ class Variant(BaseModel):
 class Simulation(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    schema_version: str = CURRENT_LOGICAL_VERSION
+    schema_version: str = CURRENT_SPEC_VERSION
     models: dict[str, Model] = Field(default_factory=dict)
     variants: dict[str, Variant] = Field(default_factory=dict)
 
@@ -108,7 +108,7 @@ class Role(BaseModel):
 class Roles(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    schema_version: str = CURRENT_LOGICAL_VERSION
+    schema_version: str = CURRENT_SPEC_VERSION
     roles: dict[str, Role]
 
     def roles_for(self, component_name: str) -> dict[str, RoleImplementation]:
@@ -131,7 +131,7 @@ class Option(BaseModel):
 class Options(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    schema_version: str = CURRENT_LOGICAL_VERSION
+    schema_version: str = CURRENT_SPEC_VERSION
     common: dict[str, Option] = Field(default_factory=dict)
     components: dict[str, dict[str, Option]] = Field(default_factory=dict)
 

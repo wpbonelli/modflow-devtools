@@ -6,6 +6,9 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 
+CURRENT_SPEC_VERSION = "0.1.0"
+"""Version of the specification. The logical spec and both format specs share it."""
+
 
 @dataclass(frozen=True)
 class ValidationIssue:

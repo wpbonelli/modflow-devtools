@@ -32,9 +32,7 @@ from pydantic import (
 )
 from pydantic.json_schema import SkipJsonSchema
 
-from modflow_devtools.spec._common import to_toml_safe
-
-CURRENT_FILE_SPEC_VERSION = "0.1.0"
+from modflow_devtools.spec._common import CURRENT_SPEC_VERSION, to_toml_safe
 
 _IDENT_RE = re.compile(r"^[A-Za-z_]\w*$")
 _DIM_RE = re.compile(r"^[A-Za-z_]\w*$")
@@ -1106,7 +1104,7 @@ ObservationField = Annotated[
 class ComponentBase(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    schema_version: str | None = CURRENT_FILE_SPEC_VERSION
+    schema_version: str | None = CURRENT_SPEC_VERSION
     name: str
     parent: str | list[str] | None = None
     ftype: str | None = None
@@ -1628,7 +1626,7 @@ class Mf6FileSpecs(BaseModel):
         for c in self.components.values():
             if c.schema_version is not None:
                 return c.schema_version
-        return CURRENT_FILE_SPEC_VERSION
+        return CURRENT_SPEC_VERSION
 
     @property
     def root(self) -> Simulation | None:

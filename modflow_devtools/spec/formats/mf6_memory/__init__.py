@@ -7,7 +7,6 @@ from modflow_devtools.spec.formats.mf6_memory.convert import (
     convert_memory_dfns,
 )
 from modflow_devtools.spec.formats.mf6_memory.schema import (
-    CURRENT_MEMORY_SPEC_VERSION,
     Array,
     Component,
     DimScope,
@@ -26,7 +25,6 @@ from modflow_devtools.spec.formats.mf6_memory.validate import (
 )
 
 __all__ = [
-    "CURRENT_MEMORY_SPEC_VERSION",
     "ENCODING_FLAGS",
     "Array",
     "Component",

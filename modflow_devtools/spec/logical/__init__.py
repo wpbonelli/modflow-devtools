@@ -19,7 +19,6 @@ from modflow_devtools.spec.logical.constraints import (
     validate_constraints,
 )
 from modflow_devtools.spec.logical.schema import (
-    CURRENT_LOGICAL_VERSION,
     LogicalSpec,
     Model,
     Option,
@@ -39,7 +38,6 @@ from modflow_devtools.spec.logical.validate import (
 )
 
 __all__ = [
-    "CURRENT_LOGICAL_VERSION",
     "DEFAULT_CONSTRAINTS_PATH",
     "STATIC_CATALOG_TABLES",
     "LogicalSpec",

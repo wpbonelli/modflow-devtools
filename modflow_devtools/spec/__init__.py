@@ -1,9 +1,7 @@
 """MODFLOW 6 specification (logical model, constraints, and format IDLs)."""
 
-from modflow_devtools.spec._common import ValidationIssue
+from modflow_devtools.spec._common import CURRENT_SPEC_VERSION, ValidationIssue
 from modflow_devtools.spec.formats import (
-    CURRENT_FILE_SPEC_VERSION,
-    CURRENT_MEMORY_SPEC_VERSION,
     Mf6FileSpecs,
     Mf6MemorySpecs,
     check_memory_strict,
@@ -12,7 +10,6 @@ from modflow_devtools.spec.formats import (
     validate_memory,
 )
 from modflow_devtools.spec.logical import (
-    CURRENT_LOGICAL_VERSION,
     LogicalSpec,
     RuleMeta,
     RuleViolation,
@@ -35,9 +32,7 @@ from modflow_devtools.spec.registry import (
 )
 
 __all__ = [
-    "CURRENT_FILE_SPEC_VERSION",
-    "CURRENT_LOGICAL_VERSION",
-    "CURRENT_MEMORY_SPEC_VERSION",
+    "CURRENT_SPEC_VERSION",
     "LocalSpecRegistry",
     "LogicalSpec",
     "Mf6FileSpecs",

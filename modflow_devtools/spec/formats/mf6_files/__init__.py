@@ -6,7 +6,6 @@ from modflow_devtools.spec.formats.mf6_files.convert import (
     convert_dfns,
 )
 from modflow_devtools.spec.formats.mf6_files.schema import (
-    CURRENT_FILE_SPEC_VERSION,
     Array,
     Block,
     BlockHeader,
@@ -44,7 +43,6 @@ from modflow_devtools.spec.formats.mf6_files.schema import (
 )
 
 __all__ = [
-    "CURRENT_FILE_SPEC_VERSION",
     "HOSTED_BINDINGS",
     "Array",
     "Block",

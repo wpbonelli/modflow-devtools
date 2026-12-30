@@ -242,7 +242,7 @@ def convert_component(component: LegacyComponent) -> files.Component:
 
     parent = list(component.parent) if isinstance(component.parent, list) else component.parent
     common: dict[str, object] = {
-        "schema_version": files.CURRENT_FILE_SPEC_VERSION,
+        "schema_version": files.CURRENT_SPEC_VERSION,
         "name": component.name,
         "parent": parent,
         "ftype": component.ftype,
