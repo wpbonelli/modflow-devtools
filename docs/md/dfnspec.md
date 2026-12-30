@@ -1,8 +1,8 @@
 # MODFLOW 6 specification
 
-This document describes the MODFLOW 6 specification in `modflow_devtools.spec`. The specification separates the encoding-free logical model of a MODFLOW 6 simulation from how components are encoded in external files or runtime memory.
+This document describes the MODFLOW 6 specification in `modflow_devtools.spec`. Each component has one specification file covering its logical metadata, input-file layout, and runtime memory variables, paired with a single shared `common.toml` file for corpus-level role definitions and common option classifications.
 
-It replaces the definition (DFN) file format described in the [MODFLOW 6 input specification language](https://modflow6.readthedocs.io/en/latest/_dev/dfn.html) guide. A DFN file lists the input variables of one component as flat attribute sets. The input-file format here keeps that per-component scope but nests blocks, records, unions, and lists, and the logical specification and runtime memory format hold what DFN files leave implicit or do not cover.
+It replaces the definition (DFN) file format described in the [MODFLOW 6 input specification language](https://modflow6.readthedocs.io/en/latest/_dev/dfn.html) guide. A DFN file lists the input variables of one component as flat attribute sets. The specification here keeps that per-component file layout (and shared `common.toml`, analogous to `common.dfn`) while nesting blocks, records, unions, and lists and adding explicit logical and runtime memory sections.
 
 The `modflow_devtools.spec` module is experimental and may change without notice until version 2.x. To suppress the warning it emits on import:
 
@@ -12,110 +12,83 @@ warnings.filterwarnings("ignore", message=".*modflow_devtools.spec.*experimental
 ```
 
 - [Overview](#overview)
-  - [Architecture](#architecture)
-  - [Package layout and consumers](#package-layout-and-consumers)
-  - [Versioning](#versioning)
-- [Logical specification](#logical-specification)
-  - [Simulation structure](#simulation-structure)
+  - [Layout and consumers](#layout-and-consumers)
+  - [Loading and versioning](#loading-and-versioning)
+- [Shared specification (`common.toml`)](#shared-specification-commontoml)
   - [Roles](#roles)
-  - [Option catalog](#option-catalog)
+  - [Common options](#common-options)
+- [Components](#components)
+  - [Shared attributes](#shared-attributes)
+  - [Component types](#component-types)
+  - [Role implementations](#role-implementations)
   - [Cross-component rules](#cross-component-rules)
-  - [Validation](#validation)
-- [Input-file format](#input-file-format)
-  - [Components](#components)
+- [Input-file blocks and fields](#input-file-blocks-and-fields)
   - [Blocks](#blocks)
   - [Fields](#fields)
+  - [Option classification](#option-classification)
   - [Dimensions](#dimensions)
   - [Local primary and foreign keys](#local-primary-and-foreign-keys)
   - [JSON Schema and block rendering](#json-schema-and-block-rendering)
-- [Runtime memory format](#runtime-memory-format)
-  - [Component memory specs](#component-memory-specs)
+- [Runtime memory](#runtime-memory)
   - [Runtime dimensions](#runtime-dimensions)
   - [Memory variable attributes](#memory-variable-attributes)
-  - [Memory catalog validation](#memory-catalog-validation)
-- [NetCDF profile](#netcdf-profile)
-- [Appendix: Design rationale and formal foundations](#appendix-design-rationale-and-formal-foundations)
+- [Validation](#validation)
+- [Appendix: Design rationale](#appendix-design-rationale)
 
 ## Overview
 
 A MODFLOW 6 simulation consists of interacting components: a root simulation, a temporal discretization (TDIS), hydrologic process models, model-to-model exchanges, numerical solutions, packages, and utility files. A single logical concept can have multiple input representations. For example, areal recharge can be written as a list-based package (`gwf-rch`) or a layer-array package (`gwf-rcha`), and a single entity's attributes can be split across files, as when `sim-nam` records an exchange's two endpoint models outside the exchange file.
 
-### Architecture
+### Layout and consumers
 
-The specification separates MODFLOW 6 metadata into a logical specification and encoding-specific format specifications. Each part answers a distinct question and serves a distinct set of consumers:
+A specification directory contains one shared `common.toml` file and one `<component>.toml` (or `.json`) file per component:
 
-| Part | Question | Location | Format |
-|---|---|---|---|
-| **Logical specification** | What is a simulation? Model types, variants, roles, and option classifications. | `modflow_devtools/spec/logical/` | Declarative TOML |
-| **Input-file format** | How are components serialized to MF6 ASCII and binary input files? | `modflow_devtools/spec/formats/mf6_files/` | Per-component TOML / JSON |
-| **Runtime memory format** | How does MF6 expose components in the Memory Manager and BMI? | `modflow_devtools/spec/formats/mf6_memory/` | Per-component TOML / JSON |
-| **NetCDF profile** | How are components serialized to CF/UGRID NetCDF files? | Reserved (`formats/mf6_netcdf/`) | Convention profile |
+```text
+<spec_dir>/
+├── common.toml        # Corpus-level role definitions and common option classifications
+├── sim-nam.toml       # Root simulation component
+├── gwf-nam.toml       # Model component (logical model metadata + blocks + memory)
+├── gwf-riv.toml       # Package component (roles + blocks + observations + memory)
+└── ...
+```
 
-### Package layout and consumers
+The `modflow_devtools.spec` package provides the Python schema, validator, legacy DFN converter, and registries:
 
 ```text
 modflow_devtools/spec/
-├── registry.py               # Local and remote spec registries (split or legacy DFN bridge)
-├── logical/
-│   ├── simulation.toml       # Model metadata and variants
-│   ├── roles.toml            # Cross-component role interfaces and implementations
-│   └── options.toml          # Option catalog (logical/layout/directive/mixed)
-└── formats/
-    ├── mf6_files/            # Lean per-file input IDL + schema.json
-    └── mf6_memory/           # Decoupled runtime memory IDL + schema.json
+├── common.toml        # Bundled shared roles and common options
+├── schema.py          # Unified component, common, and Spec models
+├── memory.py          # Runtime memory variable and RuntimeDim models
+├── validate.py        # Cross-scope static validation
+├── convert.py         # Legacy DFN bridge
+├── registry.py        # Local and remote spec registries
+├── schema.json        # Draft 2020-12 JSON Schema for component files
+└── common.schema.json # Draft 2020-12 JSON Schema for common.toml
 ```
 
-Each downstream consumer reads only the parts it needs:
+Each downstream consumer reads the sections it needs from the same component files:
 
-- **MODFLOW 6 (`mf6ivar`, IDM)** reads `formats/mf6_files/`. Input parsing, Fortran IDM tables, and input-guide templates do not carry cross-component validation rules or runtime API catalogs.
-- **`modflowapi` and BMI/XMI clients** read `formats/mf6_memory/` together with `logical/`. For every runtime variable, a client can determine whether it is safe to write, when MF6 overwrites it, what logical quantity it represents, and whether an active layout option changes its interpretation.
-- **FloPy 4 and standalone validators** read both `logical/` and `formats/mf6_files/`: the input-file IDL for parsing, writing, and code generation; the logical model for object-model relations, xarray encoding separation, and layout conversions (`RCH` / `RCHA`, `WEL` / `WELG`); and the roles and model metadata for their own cross-component checks.
+- **MODFLOW 6 (`mf6ivar`, IDM)** reads component `dims`, `blocks`, and `observations` to generate Fortran IDM tables and input-guide templates.
+- **`modflowapi` and BMI/XMI clients** read `runtime_dims`, `memory`, and option classifications to determine whether a runtime variable is safe to write, when MF6 overwrites it, what logical quantity it represents, and whether an active layout option changes its interpretation.
+- **FloPy 4 and standalone validators** read component metadata (`dependent_variable`, `solution`, `discretizations`, `variant`, `roles`), option classifications, and input blocks for code generation, parsing, writing, xarray encoding separation, layout conversions (`RCH` / `RCHA`, `WEL` / `WELG`), and cross-component checks.
 
-### Versioning
+### Loading and versioning
 
-The whole specification has one Semantic Versioning `schema_version` (`CURRENT_SPEC_VERSION`), starting at `0.1.0` and promoting to `1.0.0` when stable. It is independent of the `modflow-devtools` package version.
+Load a specification directory directly with `Spec.load(path)`, or through `LocalSpecRegistry(path)` and `RemoteSpecRegistry(release_id)` (`registry.spec()`, `registry.common()`). Both registries read native specification directories directly and convert legacy `dfns` corpora on load. Load the bundled `common.toml` directly with `modflow_devtools.spec.load_common()`.
 
-## Logical specification
+The specification has one Semantic Versioning `schema_version` (`CURRENT_SPEC_VERSION`), starting at `0.1.0` and promoting to `1.0.0` when stable. It is independent of the `modflow-devtools` package version. All component files and `common.toml` in a loaded `Spec` must agree on `schema_version`.
 
-`modflow_devtools/spec/logical/` describes the encoding-free domain model and invariants of a MODFLOW 6 simulation. Rather than duplicating per-component field definitions, the logical specification defines model metadata and variant pairs, cross-component roles, and the option catalog. Components project directly from `formats/mf6_files/`, filtered by option labels.
+## Shared specification (`common.toml`)
 
-Load specs through `LocalSpecRegistry(path)` or `RemoteSpecRegistry(release_id)` (`registry.logical()`, `registry.files()`, `registry.memory()`), which read native split directories directly and convert legacy `dfns` corpora on load. Load the bundled logical specification directly with `modflow_devtools.spec.load_logical()`.
-
-### Simulation structure
-
-A simulation owns one temporal discretization, its models, exchanges, and solutions. An exchange refers to two models (`model1`, `model2`), and a solution to a set of models. A model or exchange owns packages, and a package may own utility files such as `utl-spc` or `utl-laktab`. MODFLOW 6 writes some attributes of a child component in its parent's file. For example, `sim-nam` records an exchange's two models. The input-file format marks those with [`hosts`](#file).
-
-`logical/simulation.toml` defines two tables, `models` and `variants`.
-
-Each entry in `[models.<component>]` records logical model-type metadata (kept out of per-file `*-nam` input specs):
-
-- `dependent_variable`: `string | null` (default `null`). Computed state variable name (e.g., `"head"` for `gwf-nam`, `"concentration"` for `gwt-nam`, `"temperature"` for `gwe-nam`, `"stage"` for `chf-nam` and `olf-nam`, `null` for `prt-nam`).
-- `solution`: `"sln-ims" | "sln-ems" | null` (default `null`). Required numerical solution type.
-- `discretizations`: `[string]` (default `[]`). Valid discretization package components for the model type (e.g., `["gwf-dis", "gwf-disv", "gwf-disu"]`).
-
-Each entry in `[variants.<component>]` maps an alternate input-encoding component to its canonical base component:
-
-- `base`: `string`. Canonical list-based component sharing the same logical fields (e.g., `"gwf-rch"` for `gwf-rcha`, `"gwf-wel"` for `gwf-welg`, `"utl-spc"` for `utl-spca`).
-- `option`: `string`. Layout option selecting the alternate encoding (`"readasarrays"` or `"readarraygrid"`).
-
-Consumers query logical metadata directly via `logical.option(component, option)`, `logical.base_component(component)`, `logical.variant_family(component)`, and `logical.roles.roles_for(component)`.
+`common.toml` holds the small set of metadata that applies across the whole corpus rather than to a single component: cross-component role definitions and shared option classifications.
 
 ### Roles
 
-`logical/roles.toml` defines cross-component interfaces (roles) used when a reference target can be one of several component types.
-
-Each entry in `[roles.<name>]` specifies:
+`[roles.<name>]` in `common.toml` defines cross-component interfaces (roles) used when a reference target can be one of several component types:
 
 - `key_kind`: `"index" | "pk" | "ncpl_align"`. What kind of key the role exposes.
 - `gate_option`: `string | null` (default `null`). Option that must be enabled on a component for it to participate in the role (e.g., `"mover"` for mover roles).
 - `description`: `string | null` (default `null`).
-- `implementations`: `{component: RoleImplementation}`. Per-component mapping specifying how each component implements the role.
-
-A `RoleImplementation` is written as a shorthand string or an inline table with exactly one source key (`path`, `bound`, or `kind`) and an optional `when` option override:
-
-- `"block.field"` or `{path = "block.field"}`: a local primary-key column (e.g., `"packagedata.ifno"`, `"outlets.outletno"`).
-- `"<=dim"` or `{bound = "dim"}`: 1-based positional indices from `1` to `dim` (e.g., `"<=maxbound"`, `"<=nlakeconn"`, `"<=ngwfnodes"`).
-- `"ncpl"` or `{kind = "ncpl"}`: cell-column alignment for layer-array packages (`gwf-rcha`, `gwf-evta`).
 
 The four roles in MODFLOW 6 are:
 
@@ -126,74 +99,68 @@ The four roles in MODFLOW 6 are:
 | `bound` | `index` | none | Packages exposing 1-based boundary indices referenced by list-based `utl-spc`. |
 | `layer_array_bound` | `ncpl_align` | none | Layer-array packages (`gwf-rcha`, `gwf-evta`) paired with array-based `utl-spca`. |
 
-Observation dispatch is derived directly from `[observations]` tables in `formats/mf6_files/` rather than duplicated as a role.
+Observation dispatch is derived directly from `[observations]` tables on each component rather than duplicated as a role.
 
-### Option catalog
+### Common options
 
-`logical/options.toml` classifies option fields across MODFLOW 6 components using two tables:
+`[options.<name>]` in `common.toml` classifies options shared across many components (such as `save_flows`, `print_input`, `auxiliary`, `boundnames`, `obs_filerecord`, `ts_filerecord`, `mover`, discretization georeferencing options, and variant switches `readasarrays`/`readarraygrid`). Each entry declares `label`, `affects_values`, and optional `notes` (see [Option classification](#option-classification)).
 
-- `[common.<name>]`: cross-cutting options shared across many components (such as `save_flows`, `print_input`, `auxiliary`, `boundnames`, `obs_filerecord`, `ts_filerecord`, `mover`, discretization georeferencing options, and variant switches `readasarrays`/`readarraygrid`).
-- `[components.<component>.<name>]`: component-owned options and any per-component overrides of `[common]` entries. Alternate-encoding variants declared in `simulation.toml` inherit options from their base component unless overridden.
+## Components
 
-Resolution checks `[components.<component>]`, then `[components.<base>]` for variants, and finally `[common]`. Each entry declares:
+A component file defines a `"simulation"`, `"model"`, or `"package"`.
 
-- `label`: `"logical" | "layout" | "directive" | "mixed"`.
-  - `logical`: changes the physical or mathematical problem solved by MODFLOW 6 (e.g., `newton`, `perched`, `mover`, `surf_rate_specified`).
-  - `layout`: changes only how input data is encoded or stored, without changing the underlying model (e.g., `readasarrays`, `readarraygrid`, `k22overk`, `storagecoefficient`, `modelnames`, `local_xy`).
-  - `directive`: controls output, diagnostics, or runtime I/O behavior without changing the physical solution (e.g., `print_input`, `save_flows`, `obs_filerecord`, `nogrb`).
-  - `mixed`: changes both data encoding and numerical formulation (`head_based` in `gwf-csub`).
-- `affects_values`: `bool` (default `false`). Whether the option changes what stored values of other fields mean, as `k22overk` does for `k22` and `storagecoefficient` does for `ss`.
-- `notes`: `string | null` (default `null`).
+### Shared attributes
 
-Tools use `options.toml` to separate logical model data from layout/directive encoding metadata (for example, placing `logical`/`mixed` options in xarray `Dataset.attrs` and `layout`/`directive` options in `Dataset.encoding`, or ignoring `directive` options when comparing models). A comparison of two models must decode the values that an `affects_values` option changes, or compare the option too.
+- `type`: `"simulation" | "model" | "package"`. Required.
+- `schema_version`: `string | null` (default `CURRENT_SPEC_VERSION`). Specification version.
+- `name`: `string`. Required. Hyphenated stem (e.g., `"sim-nam"`, `"gwf-chd"`).
+- `parent`: `null | "*" | string | [string]` (default `null`). Valid parent components: `null` for root only (`simulation`), `"*"` for any parent, or a selector string/list naming component types (`"simulation"`, `"model"`, `"package"`), subtypes (`"solution"`, `"exchange"`, `"stress"`, `"advanced"`, `"utility"`), or concrete component names (e.g., `"gwf-nam"`).
+- `ftype`: `string | null` (default `null`). File-type token in name files and file records (e.g., `"GWF6"`, `"DIS6"`, `"RCH6"`, `"GWF6-GWF6"`). Variants share their base component's token (`gwf-rch` and `gwf-rcha` both use `"RCH6"`). `null` only for `sim-nam`.
+- `developmode`: `bool` (default `false`). Marks unreleased components allowed only in develop-mode builds. If a model sets `developmode = true`, its exchanges and exclusive packages must also set it.
+- `dims`: `{string: InputDim} | null` (default `null`). Named parse-time dimensions resolvable from input fields. See [Dimensions](#dimensions).
+- `runtime_dims`: `{string: RuntimeDim} | null` (default `null`). Dimensions established only at runtime. See [Runtime dimensions](#runtime-dimensions).
+- `roles`: `{string: RoleImplementation} | null` (default `null`). Cross-component roles implemented by this component. See [Role implementations](#role-implementations).
+- `blocks`: `{string: Block} | null` (default `null`). Input blocks in file order.
+- `observations`: `{string: ObservationField} | null` (default `null`). Observation types accepted in an attached `utl-obs` file, keyed by lower-case observation type name. Each entry is an untagged field describing the ID (and optional ID2) tokens following the observation type.
+- `memory`: `{string: MemoryVariable} | null` (default `null`). Memory-managed runtime variables keyed by lower-case variable name. See [Runtime memory](#runtime-memory).
+
+### Component types
+
+- **Simulation** (`type = "simulation"`): root of the file hierarchy (`parent = null`).
+- **Model** (`type = "model"`): hydrologic process model name file (e.g., `gwf-nam`, `gwt-nam`). Adds logical model-type metadata:
+  - `dependent_variable`: `string | null` (default `null`). Computed state variable name (e.g., `"head"` for `gwf-nam`, `"concentration"` for `gwt-nam`, `"temperature"` for `gwe-nam`, `"stage"` for `chf-nam` and `olf-nam`, `null` for `prt-nam`).
+  - `solution`: `"sln-ims" | "sln-ems" | null` (default `null`). Required numerical solution type.
+  - `discretizations`: `[string]` (default `[]`). Valid discretization package components for the model type (e.g., `["gwf-dis", "gwf-disv", "gwf-disu"]`).
+- **Package** (`type = "package"`): any other input component. Adds:
+  - `multi`: `bool` (default `false`). Whether multiple instances may attach to the same parent.
+  - `subtype`: `"solution" | "exchange" | "stress" | "advanced" | "utility" | null` (default `null`). Functional grouping used by `parent` selectors, `File.component` selectors, and code generation.
+  - `variant`: `Variant | null` (default `null`). Present on alternate-encoding packages (`gwf-rcha`, `gwf-welg`, `utl-spca`, etc.) to link back to their canonical base component:
+    - `base`: `string`. Canonical list-based component sharing the same logical fields (e.g., `"gwf-rch"` for `gwf-rcha`).
+    - `option`: `string`. Layout or mixed option selecting the alternate encoding (`"readasarrays"` or `"readarraygrid"`).
+
+Consumers query component relations on `Spec` via `spec.models`, `spec.variants`, `spec.option(component, option)`, `spec.base_component(component)`, `spec.variant_family(component)`, `spec.roles_for(component)`, and `spec.implementations_of(role)`.
+
+### Role implementations
+
+Each component declares the roles it implements in `[roles]`, keyed by a role name defined in `common.toml`. Each `RoleImplementation` is written as a shorthand string or an inline table with exactly one source key (`path`, `bound`, or `kind`) and an optional `when` option override (needed only when overriding the role's `gate_option` from `common.toml`):
+
+- `"block.field"` or `{path = "block.field"}`: a local primary-key column (e.g., `"packagedata.ifno"`, `"outlets.outletno"`).
+- `"<=dim"` or `{bound = "dim"}`: 1-based positional indices from `1` to `dim` (e.g., `"<=maxbound"`, `"<=nlakeconn"`, `"<=ngwfnodes"`).
+- `"ncpl"` or `{kind = "ncpl"}`: cell-column alignment for layer-array packages (`gwf-rcha`, `gwf-evta`).
+
+```toml
+[roles]
+bound = "<=maxbound"
+mover_provider = "<=maxbound"
+```
 
 ### Cross-component rules
 
-MODFLOW 6 has rules that involve more than one component: an exchange's models must exist and have the right types, a mover's providers and receivers must be packages with `MOVER` set, SSM must name packages of the flow model, an observation must use a type and ID form its target supports. The specification does not state these rules. Each consumer checks the ones it needs against its own representation of a simulation, and MODFLOW 6 checks them all when it reads the input.
+MODFLOW 6 has rules that involve more than one component: an exchange's models must exist and have the right types, a mover's providers and receivers must be packages with `MOVER` set, SSM must name packages of the flow model, and an observation must use a type and ID form its target supports. The specification does not state these rules. Each consumer checks the ones it needs against its own representation of a simulation, and MODFLOW 6 checks them all when it reads the input.
 
-The specification supplies the data such checks read: the solution type and discretization types of each model type (`simulation.toml`), the packages that implement each role and where their keys are (`roles.toml`), local `pk` and `fk` columns, and `[observations]` forms (`formats/mf6_files/`).
+The specification supplies the data such checks read: the solution and discretization types on each model, the roles each component implements (`[roles]` and `common.toml`), local `pk` and `fk` columns, `File.hosts`, and `[observations]` forms.
 
-### Validation
-
-`validate_logical(logical, file_specs)` and `check_logical_strict(logical, file_specs)` verify structural consistency between the logical specification and `formats/mf6_files/`:
-
-- Every non-`developmode` option field across all components exists in `logical/options.toml`.
-- Every model component has an entry in `[models]`, and its solution and discretizations exist.
-- Every `RoleImplementation` references an existing component, a valid local `block.field` primary key or visible dimension, and a valid `gate_option` on that component.
-- Every `[variants]` entry references existing base and variant components and a layout/mixed option accepted by the variant component.
-
-## Input-file format
-
-`modflow_devtools/spec/formats/mf6_files/` is a lean per-file encoding IDL for MODFLOW 6 ASCII and binary input files. It contains only what parsers, writers, code generators, `mf6ivar`, and IDM need to read, write, and render a component file.
-
-Cross-component foreign keys, role declarations (`keys`), prose `RULES`, parameter passing (`params`, `File.args`), model-type metadata (`solution`, `dependent_variable`), and runtime memory catalogs (`memory`, `runtime_dims`) do not appear in `formats/mf6_files/`; they live in `logical/` and `formats/mf6_memory/`.
-
-### Components
-
-A component definition has type `"simulation"`, `"model"`, or `"package"`.
-
-#### Shared attributes
-
-- `type`: `"simulation" | "model" | "package"`. Required.
-- `name`: `string`. Required. Hyphenated stem (e.g., `"sim-nam"`, `"gwf-chd"`).
-- `blocks`: `{string: Block} | null` (default `null`). Input blocks in file order.
-- `parent`: `null | "*" | string | [string]` (default `null`). Valid parent components.
-  - `null`: root only (`simulation`).
-  - `"*"`: any parent component.
-  - A selector string or list of terms naming component types (`"simulation"`, `"model"`, `"package"`), subtypes (`"solution"`, `"exchange"`, `"stress"`, `"advanced"`, `"utility"`), or concrete component names (e.g., `"gwf-nam"`).
-- `ftype`: `string | null` (default `null`). File-type token in name files and file records (e.g., `"GWF6"`, `"DIS6"`, `"RCH6"`, `"GWF6-GWF6"`). Variants share their base component's token (`gwf-rch` and `gwf-rcha` both use `"RCH6"`; MF6 distinguishes them by `READASARRAYS`/`READARRAYGRID`). `null` only for `sim-nam`.
-- `developmode`: `bool` (default `false`). Marks unreleased components allowed only in develop-mode builds. If a model sets `developmode = true`, its exchanges and exclusive packages must also set it.
-- `schema_version`: `string | null` (default `CURRENT_SPEC_VERSION`). Specification version. All non-null versions in a loaded `Mf6FileSpecs` must agree.
-- `dims`: `{string: InputDim} | null` (default `null`). Named parse-time dimensions resolvable from input fields. See [Dimensions](#dimensions).
-- `observations`: `{string: ObservationField} | null` (default `null`). Observation types accepted in an attached `utl-obs` file, keyed by lower-case observation type name. Each entry is an untagged field describing the ID (and optional ID2) tokens following the observation type.
-
-#### Component types
-
-- **Simulation** (`type = "simulation"`): root of the file hierarchy (`parent = null`).
-- **Model** (`type = "model"`): hydrologic process model name file (e.g., `gwf-nam`, `gwt-nam`). Model-level logical metadata (`solution`, `dependent_variable`, `discretizations`) lives in `logical/simulation.toml`.
-- **Package** (`type = "package"`): any other input component. Adds two package-specific attributes:
-  - `multi`: `bool` (default `false`). Whether multiple instances may attach to the same parent.
-  - `subtype`: `"solution" | "exchange" | "stress" | "advanced" | "utility" | null` (default `null`). Functional grouping used by `parent` selectors, `File.component` selectors, and code generation.
+## Input-file blocks and fields
 
 ### Blocks
 
@@ -218,9 +185,7 @@ A block's optionality is derived: a block is optional if and only if all of its 
   - `"replace"`: each present period block replaces the entire prior period state (list-based stress packages, `gwf-hfb`, `gwf-csub`, `gwf-mvr`, `prt-prp`, output control).
   - `"per_array"`: each present period block updates only the named arrays it contains (`READASARRAYS` and `READARRAYGRID` packages).
   - `"per_setting"`: each present period block updates only the named settings or addressed rows it contains (advanced packages, `utl-spc`, `utl-tvk`, `utl-tvs`, `*-sto`).
-- `empty_clears`: `bool` (default `false`). Whether an explicit empty block (`BEGIN PERIOD k` / `END PERIOD`) clears active state.
-  - `true` for `"replace"` blocks and for `READARRAYGRID` (`"per_array"`) packages (`gwf-chdg`, `gwf-welg`, etc.).
-  - `false` for `"none"`, `"per_setting"`, and `READASARRAYS` (`"per_array"`) packages (`gwf-rcha`, `gwf-evta`, `utl-spca`).
+- `empty_clears`: `bool` (default `false`). Whether an explicit empty block (`BEGIN PERIOD k` / `END PERIOD`) clears active state: `true` for `"replace"` blocks and `READARRAYGRID` (`"per_array"`) packages; `false` for `"none"`, `"per_setting"`, and `READASARRAYS` (`"per_array"`) packages.
 
 When a repeating period block holds a single list field, that list is uniformly named `stress_period_data`.
 
@@ -246,6 +211,7 @@ Every field is a tagged union discriminated by `type`.
 - `tagged`: `bool` (default `true`). Whether the field begins with its own keyword token in the input file. Derived (never declared) on `keyword` (always `true`), `record` (whether its first field is tagged or a dynamic keyword), `union` (whether every arm is tagged), and `list` (whether its item is tagged).
 - `deprecated`: `string | null` (default `null`). MF6 version in which the field was deprecated.
 - `removed`: `string | null` (default `null`). MF6 version in which the field was removed.
+- `label`, `affects_values`, `notes`: option classification attributes allowed only on top-level fields of the `options` block. See [Option classification](#option-classification).
 
 #### Scalars
 
@@ -281,9 +247,7 @@ Boolean flag represented by keyword presence.
 
 Grid cell reference consisting of `ncelldim` 1-based integers (layer/row/column for DIS, layer/cell2d for DISV, node for DISU). Valid only as a column in a list item or in an observation field.
 
-- `model`: `"model1" | "model2" | null` (default `null`). Which model's grid determines `ncelldim`.
-  - `null`: the component's own model.
-  - `"model1"` or `"model2"`: the first or second endpoint model of an exchange. Required on all cellids in exchange components and used by `gwf-gnc` (which maps both to the owning model when attached to a single model).
+- `model`: `"model1" | "model2" | null` (default `null`). Which model's grid determines `ncelldim`: `null` for the component's own model, `"model1"` or `"model2"` for exchanges and `gwf-gnc`.
 - `allow_zero`: `bool` (default `false`). Allows all-zero cellids to mean "no cell" (`gwf-sfr` `packagedata.cellid`, `gwf-gnc` `cellidsj`).
 
 ##### `file`
@@ -351,74 +315,88 @@ Sum type. Cannot nest another union as an arm.
 - `item`: `Record | Union`. Required.
 - `shape`: `[string]` (default `[]`). Empty for unconstrained length, or a single exact or bounded dimension expression (e.g., `["<=maxbound"]`).
 
+### Option classification
+
+Top-level fields in a component's `options` block carry option classification metadata, either directly on the field or inherited from a variant's base component or `common.toml` (`[options.<name>]`):
+
+- `label`: `"logical" | "layout" | "directive" | "mixed"`.
+  - `logical`: changes the physical or mathematical problem solved by MODFLOW 6 (e.g., `newton`, `perched`, `mover`, `surf_rate_specified`).
+  - `layout`: changes only how input data is encoded or stored, without changing the underlying model (e.g., `readasarrays`, `readarraygrid`, `k22overk`, `storagecoefficient`, `modelnames`, `local_xy`).
+  - `directive`: controls output, diagnostics, or runtime I/O behavior without changing the physical solution (e.g., `print_input`, `save_flows`, `obs_filerecord`, `nogrb`).
+  - `mixed`: changes both data encoding and numerical formulation (`head_based` in `gwf-csub`).
+- `affects_values`: `bool` (default `false`). Whether the option changes what stored values of other fields mean, as `k22overk` does for `k22` and `storagecoefficient` does for `ss`.
+- `notes`: `string | null` (default `null`). Optional rationale notes.
+
+Resolution via `spec.option(component, option)` checks the component's own `options` block field first, then the base component's `options` block field for variants, and finally `common.toml`. Component files omit `label` when inheriting identically from `common.toml` or their base component.
+
+```toml
+[blocks.options.fields.k22overk]
+type = "keyword"
+longname = "keyword to indicate K22 is ratio of K"
+optional = true
+label = "layout"
+affects_values = true
+```
+
+Tools use these classifications to separate logical model data from layout and directive encoding metadata (for example, placing `logical`/`mixed` options in xarray `Dataset.attrs` and `layout`/`directive` options in `Dataset.encoding`, or ignoring `directive` options when comparing models). A comparison of two models must decode the values that an `affects_values` option changes, or compare the option too.
+
 ### Dimensions
 
 #### `dims`
 
-`Component.dims` maps dimension names to `InputDim` entries (`value`, `scope`).
+`Component.dims` maps parse-time dimension names to `InputDim` entries (`value`, `scope`):
 
 - `value`: `string`. Expression over input fields or other visible dims:
   - an input scalar name (e.g., `"nlay"`, `"maxbound"`);
   - `len(field)` for the length of a self-sizing array (e.g., `"len(auxiliary)"`);
   - arithmetic over dims (`"ncol * nrow"`, `"nseg - 1"`, `"nodes - 1"`);
   - `sum(block.column)` summing an integer column in a local list (e.g., `"sum(packagedata.ncon)"`).
-- `scope`: `"component" | "model" | "simulation"` (default `"component"`). Controls which other components can see the dimension:
+- `scope`: `"component" | "model" | "simulation"` (default `"component"`). Controls visibility:
   - `"component"`: visible only within this component and subpackages that explicitly name it in `parent`.
   - `"model"`: visible to any component attached to the same model type (used for discretization grid dims such as `nlay`, `nrow`, `ncol`, `ncpl`, `nodes`).
   - `"simulation"`: visible to all components (used for `sim-tdis` `nper`).
 
-Runtime-only dimensions (known only after MF6 allocates internal structures) belong in `formats/mf6_memory/` `runtime_dims`, never in `formats/mf6_files/` `dims`.
+Runtime-only dimensions belong in `runtime_dims`, never in `dims`.
 
 #### Local row-level column lookups
 
-An inline array in a list item may size itself from a column of another list in the same component using `block.column(fk_field)`. For example, `gwf-sfr`'s `connectiondata.ic` has `shape = ["packagedata.ncon(ifno)"]`: follow `ifno`'s local `fk` to the matching `packagedata` row and read its `ncon` column. Cross-component row lookups are not allowed in `formats/mf6_files/`.
+An inline array in a list item may size itself from a column of another list in the same component using `block.column(fk_field)`. For example, `gwf-sfr`'s `connectiondata.ic` has `shape = ["packagedata.ncon(ifno)"]`: follow `ifno`'s local `fk` to the matching `packagedata` row and read its `ncon` column. Cross-component row lookups are not allowed.
 
 #### Bounds
 
-A shape element may be prefixed with `<`, `<=`, `>`, or `>=` (e.g., `"<=maxbound"`). Unprefixed shape expressions are exact. Evaluate shape expressions with `dim_value`, invert single-input expressions with `dim_input`, and split inequality prefixes with `split_bound` (all exported from `modflow_devtools.spec.formats.mf6_files`).
+A shape element may be prefixed with `<`, `<=`, `>`, or `>=` (e.g., `"<=maxbound"`). Unprefixed shape expressions are exact. Evaluate shape expressions with `dim_value`, invert single-input expressions with `dim_input`, and split inequality prefixes with `split_bound` (exported from `modflow_devtools.spec`).
 
 ### Local primary and foreign keys
 
-`formats/mf6_files/` keeps only **local** primary and foreign keys within a single component file:
+Input fields keep only **local** primary and foreign keys within a single component file:
 
 - `pk`: `true` or `{scope = "<column>"}` on an `integer` or `string` column of a list item. At most one `pk` per list item. A scoped `pk` is unique within the sibling column `scope` (e.g., `(ifno, idv)` in `gwf-sfr` diversions).
 - `fk`: one of:
   - local path `"block.field"` (or `{path = "block.field", scope = "<column>"}`) targeting a local `pk` column or local string array (such as `"options.auxiliary"`);
   - local bound `"<=dim"` on an `integer` column with `index = true`, targeting 1-based row positions `1..dim` (such as `iexg` in exchange observations referencing `<=nexg`).
 
-References to other components are not in the file spec. `logical/roles.toml` records role-based keys (`mover_provider`, `mover_receiver`, `bound`), and each consumer checks the references (see [Cross-component rules](#cross-component-rules)).
+References to other components are not encoded as field `fk`s; `[roles]` records role-based keys (`mover_provider`, `mover_receiver`, `bound`, `layer_array_bound`), and each consumer checks the references (see [Cross-component rules](#cross-component-rules)).
 
 ### JSON Schema and block rendering
 
-`modflow_devtools/spec/formats/mf6_files/schema.json` provides the Draft 2020-12 JSON Schema for validating individual input-file component specs (generated by `component_json_schema()`).
+`modflow_devtools/spec/schema.json` provides the Draft 2020-12 JSON Schema for validating individual component files (`component_json_schema()`), and `modflow_devtools/spec/common.schema.json` provides the schema for `common.toml` (`common_json_schema()`).
 
 `Block.render()` and `Component.render()` format `BEGIN`/`END` input templates identical to MODFLOW 6 user-guide templates, supporting `developmode=False` (default) and `developmode=True`.
 
-## Runtime memory format
+## Runtime memory
 
-`modflow_devtools/spec/formats/mf6_memory/` specifies variables exposed through the MODFLOW 6 Memory Manager and BMI. Storing runtime memory metadata separately from `formats/mf6_files/` allows API metadata to evolve without modifying input-file specs.
-
-### Component memory specs
-
-Each component with runtime memory metadata is stored as a standalone `Component` file (`<component>.toml`) with attributes:
-
-- `schema_version`: `string` (`CURRENT_SPEC_VERSION`).
-- `component`: `string`. Name of the corresponding input-file component (e.g., `"gwf-npf"`).
-- `runtime_dims`: `{string: RuntimeDim}` (default `{}`). Dimensions established only at runtime.
-- `variables`: `{string: Scalar | Array}` (default `{}`). Memory-managed variables keyed by lower-case variable name.
-
-`Mf6MemorySpecs` holds a collection of `Component` objects and provides helper queries for API consumers, including `runtime_dims_for(component, file_specs)`, `all_dims_for(component, file_specs)`, `settable_variables(component)`, and `encoded_variables(component)`. Its JSON Schema is shipped at `modflow_devtools/spec/formats/mf6_memory/schema.json`.
+A component's `[runtime_dims]` and `[memory]` tables specify variables exposed through the MODFLOW 6 Memory Manager and BMI. `Spec` provides helper queries for API consumers, including `spec.runtime_dims_for(component)`, `spec.all_dims_for(component)`, `spec.settable_variables(component)`, and `spec.encoded_variables(component)`.
 
 ### Runtime dimensions
 
-Each entry in `runtime_dims` declares a dimension established when MODFLOW 6 runs (never usable in input-file shapes):
+Each entry in `[runtime_dims.<name>]` declares a dimension established when MODFLOW 6 runs (never usable in input-file shapes):
 
 - `set_in`: `"ar" | "mc" | "rp" | "ad" | "fc" | "ca" | "cq"`. Required. Simulation hook where the dimension is first established.
 - `scope`: `"component" | "model" | "simulation"` (default `"component"`). Visibility to other components' memory shapes.
 
 ### Memory variable attributes
 
-A memory variable is either a `Scalar` (`type` in `"integer" | "double" | "string" | "logical"`) or an `Array` (`type = "array"`, `dtype`, `shape`). Both share:
+Each entry in `[memory.<name>]` is either a `MemoryScalar` (`type` in `"integer" | "double" | "string" | "logical"`) or a `MemoryArray` (`type = "array"`, `dtype`, `shape`). Both share:
 
 - `set_in`: `Hook | [Hook] | null` (default `null`). Framework hook(s) where MODFLOW 6 overwrites the variable:
   - `"ar"` (Allocate and Read): set once during initialization.
@@ -431,41 +409,37 @@ A memory variable is either a `Scalar` (`type` in `"integer" | "double" | "strin
 - `settable`: `bool` (default `false`). Whether the variable is a writable physical or numerical parameter safe to modify via BMI/API (as opposed to read-only state, directives, layout flags, structural dimensions, or IDM staging buffers).
 - `logical_source`: `string | [string] | null` (default `null`). Logical attribute or list of logical columns that this variable represents (e.g., `["stage", "cond", "rbot"]` for `gwf-riv`'s `bound`, `"k22"` for `gwf-npf`'s `k22`).
 - `file_source`: `string | [string] | null` (default `null`). Input-file field(s) from which the variable is loaded, when loaded directly from input.
-- `encoding_flags`: `[string] | null` (default `null`). Active layout or mixed options from `logical/options.toml` that alter the units or interpretation of the stored memory values (for example, `["k22overk"]` on `gwf-npf` `k22`, `["storagecoefficient"]` on `gwf-sto` `ss`, `["length_conversion", "time_conversion"]` on `chf-dfw` `manningsn`).
+- `encoding_flags`: `[string] | null` (default `null`). Active layout or mixed options that alter the units or interpretation of the stored memory values (for example, `["k22overk"]` on `gwf-npf` `k22`, `["storagecoefficient"]` on `gwf-sto` `ss`, `["length_conversion", "time_conversion"]` on `chf-dfw` `manningsn`).
 - `description`: `string | null` (default `null`). API usage notes.
 - `output`: `bool | null` (default `null`). Registers the variable in BMI `get_output_var_names()`.
 - `budget`: `string | null` (default `null`). Budget file term name (e.g., `"WEL"`, `"FLOW-JA-FACE"`).
 - `obs_type`: `string | null` (default `null`). Corresponding `utl-obs` observation type name (e.g., `"HEAD"`, `"WEL"`).
 
-### Memory catalog validation
+## Validation
 
-`validate_memory(memory_specs, file_specs, logical)` and `check_memory_strict(memory_specs, file_specs, logical)` verify that:
+`validate(spec)` and `check_strict(spec)` verify structural consistency across all scopes of a `Spec`:
 
-- Every memory spec names a valid component in `formats/mf6_files/`.
-- Every memory array shape references a dimension visible in input-file `dims` or memory `runtime_dims`.
-- Every `file_source` names a real input-file field on the component.
-- Every `encoding_flags` entry exists on the component and has label `layout` or `mixed` in `logical/options.toml`.
+- Every option field across all components resolves to a classification (locally, via its variant base, or in `common.toml`), without redundant duplicates of inherited classifications.
+- Option classification attributes (`label`, `affects_values`, `notes`) appear only on top-level fields of the `options` block.
+- Every model's `solution` and `discretizations` exist in the spec.
+- Every package `variant` references an existing non-variant base component and a `layout` or `mixed` option accepted by the variant component.
+- Every `[roles]` entry names a role defined in `common.toml`, resolves to a valid local `block.field` primary key or visible dimension, and has a valid gate option on that component.
+- Every memory array shape references a dimension visible in input `dims` or `runtime_dims`.
+- Every memory `file_source` names an input field on the component, and every `logical_source` resolves on the component, its variant family, or its model's dependent variable.
+- Every memory `encoding_flags` entry exists on the component with label `layout` or `mixed`.
 - Mutability invariants hold (`fc`/`cq` hooks forbid `settable = true`, and variables backed by `directive` or `layout` options cannot be `settable = true`).
 
-## NetCDF profile
+## Appendix: Design rationale
 
-`formats/mf6_netcdf/` (reserved) describes the mapping between logical datasets and CF/UGRID NetCDF archives (both grouped archives and MF6's ungrouped flat NetCDF input/output format). Input-file fields mark NetCDF eligibility with `netcdf = true`, and `logical/options.toml` distinguishes logical attributes from layout and directive encoding metadata.
+### One file per component plus `common.toml`
 
-## Appendix: Design rationale and formal foundations
-
-Separating the logical specification from format specifications rests on three standard ideas chosen to match the actual shape of MODFLOW 6 rather than forcing every concern into one per-file schema.
-
-### Why a graph schema (ACSet) for the logical spec and IDLs for formats
-
-An **Interface Definition Language (IDL)** (such as Protocol Buffers or Kaitai Struct) describes the exact local wire layout of one file or API payload at a time: block names, keywords, token order, 1-based indices, and inline array shapes. That matches MODFLOW 6's input files and runtime memory buffers closely, which is why `formats/mf6_files/` and `formats/mf6_memory/` remain lean per-component IDLs.
-
-A MODFLOW 6 simulation as a whole, however, is not a tree of independent files. It is a small, fixed-depth **typed directed graph** (in categorical data modeling, an **Attributed C-Set** or **ACSet**, equivalent to a normalized relational schema): entities (`Simulation`, `Model`, `Exchange`, `Solution`, `Package`, `Spc`, `Table`) connected by typed foreign-key arrows (`model1`, `model2`, `flow_package`, `models`) and scalar attributes. The logical specification follows that graph. It is small and fixed, so [Simulation structure](#simulation-structure) describes it in prose, and `hosts` records where a file stores an edge. A consumer holds the edges in its own object model, where it can follow them in either direction without copying parameters down the file-inclusion tree.
+MODFLOW 6 owns and releases all three scopes (logical metadata, input-file layout, and runtime memory) together. Nearly all metadata in all three scopes is per-component and cross-references fields, dimensions, and options of the same component. Keeping them as distinct sections inside `<component>.toml`, with only corpus-level role definitions and common option defaults in `common.toml`, keeps edits to a package in one file while preserving clean conceptual boundaries between input syntax, logical classification, and runtime memory.
 
 ### Why parent-hosted fields (`hosts`) replace parameter passing
 
 Earlier DFN prototypes modeled split-file attributes (such as `Exchange.(model1, model2)` written in `sim-nam` or `Spc.flow_package` written in `ssm`) as top-down inherited parameters (`params` and `File.args`), effectively turning the file schema into an attribute grammar. Because a MODFLOW 6 simulation is a shallow graph rather than a recursive syntax tree, parameter passing required copy rules through intermediate files (forwarding `model1`/`model2` through exchanges to `gwf-gnc` and `gwf-mvr`) while still missing reverse-graph lookups like `flow_model`.
 
-`formats/mf6_files/` replaces `params`, `File.args`, and cross-component `ForeignKey` rules with a single serialization annotation: `File.hosts`, which states which logical attributes of a child entity are stored on its parent's binding row. Across all MODFLOW 6 components, the only cross-file facts needed at parse time are scoped dimensions (`nlay`, `nrow`, `ncol`, `ncpl`, `nodes`, `nper`), `ncelldim` for `cellid`s (`"model1"` / `"model2"` on the six two-model components), and the owning component's `[observations]` forms for `utl-obs`.
+`File.hosts` replaces `params`, `File.args`, and cross-component `ForeignKey` rules with a single serialization annotation stating which logical attributes of a child entity are stored on its parent's binding row. Across all MODFLOW 6 components, the only cross-file facts needed at parse time are scoped dimensions (`nlay`, `nrow`, `ncol`, `ncpl`, `nodes`, `nper`), `ncelldim` for `cellid`s (`"model1"` / `"model2"` on the six two-model components), and the owning component's `[observations]` forms for `utl-obs`.
 
 ### Why cross-component rules are left to consumers
 
@@ -473,4 +447,4 @@ Cross-component validation in MODFLOW 6 is relational: it joins models, exchange
 
 ### Partial lenses for multi-variant packages
 
-Variants such as `gwf-rch` / `gwf-rcha` and `gwf-wel` / `gwf-welg` are different file encodings of the same logical package. Mapping from the canonical list form to an array form is a **partial lens**: it succeeds only when preconditions hold (for example, at most one recharge entry per cell column per stress period, no `BOUNDNAMES`, and a layered DIS/DISV grid for `gwf-rcha`). Recording the eight variant pairs in `logical/simulation.toml` (`[variants]`) lets memory validators and conversion tools resolve shared logical fields without duplicating component schemas.
+Variants such as `gwf-rch` / `gwf-rcha` and `gwf-wel` / `gwf-welg` are different file encodings of the same logical package. Mapping from the canonical list form to an array form is a **partial lens**: it succeeds only when preconditions hold (for example, at most one recharge entry per cell column per stress period, no `BOUNDNAMES`, and a layered DIS/DISV grid for `gwf-rcha`). Recording `variant = { base = ..., option = ... }` on the eight variant packages lets memory validators and conversion tools resolve shared logical fields without duplicating component schemas.

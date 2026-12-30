@@ -1,0 +1,112 @@
+schema_version = "0.1.0"
+
+[roles.mover_provider]
+key_kind = "index"
+gate_option = "mover"
+description = "Package providing water/mass/energy to a Mover (MVR) package."
+
+[roles.mover_receiver]
+key_kind = "index"
+gate_option = "mover"
+description = "Package receiving water/mass/energy from a Mover (MVR) package."
+
+[roles.bound]
+key_kind = "index"
+description = "Package exposing 1-based boundary indices referenced by list-based SPC."
+
+[roles.layer_array_bound]
+key_kind = "ncpl_align"
+description = "Layer-array stress package aligned on ncpl, paired with array-based SPCA."
+
+[options.angrot]
+label = "logical"
+
+[options.auxiliary]
+label = "logical"
+
+[options.auxmultname]
+label = "logical"
+affects_values = true
+notes = "bound = value × aux is evaluated at every use against the current aux value, which may be a TS, so the rule itself is model content. Same structure as AUXDEPTHNAME. Snapshot re-encoding (multiply in) is still possible but loses the rule."
+
+[options.boundnames]
+label = "logical"
+
+[options.budget_filerecord]
+label = "directive"
+
+[options.budgetcsv_filerecord]
+label = "directive"
+
+[options.crs]
+label = "logical"
+
+[options.dev_nonexpanding_matrix]
+label = "logical"
+notes = "Development matrix assembly formulation for APT packages."
+
+[options.export_array_ascii]
+label = "directive"
+
+[options.export_array_netcdf]
+label = "directive"
+
+[options.flow_package_auxiliary_name]
+label = "logical"
+
+[options.flow_package_name]
+label = "logical"
+
+[options.grb_filerecord]
+label = "directive"
+
+[options.length_units]
+label = "logical"
+
+[options.list]
+label = "directive"
+
+[options.mover]
+label = "logical"
+
+[options.ncf_filerecord]
+label = "directive"
+
+[options.nogrb]
+label = "directive"
+
+[options.obs_filerecord]
+label = "directive"
+
+[options.print_flows]
+label = "directive"
+
+[options.print_input]
+label = "directive"
+
+[options.readarraygrid]
+label = "layout"
+notes = "Grid-array encoding of a stress list (CHDG etc.). Partial lens like READASARRAYS."
+
+[options.readasarrays]
+label = "layout"
+notes = "Runtime memory of RCH/RCHA converges. Partial lens: list→array fails for >1 entry per column; array form has no boundnames."
+
+[options.save_flows]
+label = "directive"
+
+[options.tas_filerecord]
+label = "logical"
+affects_values = true
+notes = "Not layout: TS/TAS interpolate within a period, which period data cannot express without changing TDIS."
+
+[options.ts_filerecord]
+label = "logical"
+affects_values = true
+notes = "Not layout: TS/TAS interpolate within a period, which period data cannot express without changing TDIS."
+
+[options.xorigin]
+label = "logical"
+
+[options.yorigin]
+label = "logical"

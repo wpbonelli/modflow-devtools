@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://raw.githubusercontent.com/MODFLOW-ORG/modflow-devtools/main/modflow_devtools/spec/formats/mf6_files/schema.json",
-  "title": "MODFLOW 6 input-file encoding IDL",
-  "description": "Lean per-file encoding schema for MODFLOW 6 component input files.",
+  "$id": "https://raw.githubusercontent.com/MODFLOW-ORG/modflow-devtools/main/modflow_devtools/spec/schema.json",
+  "title": "MODFLOW 6 component specification",
+  "description": "Unified per-component schema for MODFLOW 6 (logical, input-file, and runtime memory).",
   "$defs": {
     "Array": {
       "additionalProperties": false,
@@ -100,6 +100,41 @@
           ],
           "default": null,
           "title": "Deprecated"
+        },
+        "label": {
+          "anyOf": [
+            {
+              "enum": [
+                "logical",
+                "layout",
+                "directive",
+                "mixed"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Label"
+        },
+        "affects_values": {
+          "default": false,
+          "title": "Affects Values",
+          "type": "boolean"
+        },
+        "notes": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Notes"
         },
         "type": {
           "const": "array",
@@ -449,6 +484,41 @@
           "default": null,
           "title": "Deprecated"
         },
+        "label": {
+          "anyOf": [
+            {
+              "enum": [
+                "logical",
+                "layout",
+                "directive",
+                "mixed"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Label"
+        },
+        "affects_values": {
+          "default": false,
+          "title": "Affects Values",
+          "type": "boolean"
+        },
+        "notes": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Notes"
+        },
         "type": {
           "const": "cellid",
           "default": "cellid",
@@ -580,6 +650,41 @@
           "default": null,
           "title": "Deprecated"
         },
+        "label": {
+          "anyOf": [
+            {
+              "enum": [
+                "logical",
+                "layout",
+                "directive",
+                "mixed"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Label"
+        },
+        "affects_values": {
+          "default": false,
+          "title": "Affects Values",
+          "type": "boolean"
+        },
+        "notes": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Notes"
+        },
         "type": {
           "const": "double",
           "default": "double",
@@ -694,6 +799,41 @@
           ],
           "default": null,
           "title": "Deprecated"
+        },
+        "label": {
+          "anyOf": [
+            {
+              "enum": [
+                "logical",
+                "layout",
+                "directive",
+                "mixed"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Label"
+        },
+        "affects_values": {
+          "default": false,
+          "title": "Affects Values",
+          "type": "boolean"
+        },
+        "notes": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Notes"
         },
         "type": {
           "const": "file",
@@ -932,6 +1072,41 @@
           "default": null,
           "title": "Deprecated"
         },
+        "label": {
+          "anyOf": [
+            {
+              "enum": [
+                "logical",
+                "layout",
+                "directive",
+                "mixed"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Label"
+        },
+        "affects_values": {
+          "default": false,
+          "title": "Affects Values",
+          "type": "boolean"
+        },
+        "notes": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Notes"
+        },
         "type": {
           "const": "integer",
           "default": "integer",
@@ -1103,6 +1278,41 @@
           "default": null,
           "title": "Deprecated"
         },
+        "label": {
+          "anyOf": [
+            {
+              "enum": [
+                "logical",
+                "layout",
+                "directive",
+                "mixed"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Label"
+        },
+        "affects_values": {
+          "default": false,
+          "title": "Affects Values",
+          "type": "boolean"
+        },
+        "notes": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Notes"
+        },
         "type": {
           "const": "keyword",
           "default": "keyword",
@@ -1216,6 +1426,41 @@
           "default": null,
           "title": "Deprecated"
         },
+        "label": {
+          "anyOf": [
+            {
+              "enum": [
+                "logical",
+                "layout",
+                "directive",
+                "mixed"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Label"
+        },
+        "affects_values": {
+          "default": false,
+          "title": "Affects Values",
+          "type": "boolean"
+        },
+        "notes": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Notes"
+        },
         "type": {
           "const": "list",
           "default": "list",
@@ -1247,6 +1492,339 @@
         "item"
       ],
       "title": "List",
+      "type": "object"
+    },
+    "MemoryArray": {
+      "additionalProperties": false,
+      "properties": {
+        "set_in": {
+          "anyOf": [
+            {
+              "enum": [
+                "ar",
+                "mc",
+                "rp",
+                "ad",
+                "fc",
+                "ca",
+                "cq"
+              ],
+              "type": "string"
+            },
+            {
+              "items": {
+                "enum": [
+                  "ar",
+                  "mc",
+                  "rp",
+                  "ad",
+                  "fc",
+                  "ca",
+                  "cq"
+                ],
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Set In"
+        },
+        "settable": {
+          "default": false,
+          "title": "Settable",
+          "type": "boolean"
+        },
+        "logical_source": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Logical Source"
+        },
+        "file_source": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "File Source"
+        },
+        "encoding_flags": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Encoding Flags"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "budget": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Budget"
+        },
+        "output": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Output"
+        },
+        "obs_type": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Obs Type"
+        },
+        "type": {
+          "const": "array",
+          "default": "array",
+          "title": "Type",
+          "type": "string"
+        },
+        "dtype": {
+          "enum": [
+            "integer",
+            "double",
+            "string",
+            "logical"
+          ],
+          "title": "Dtype",
+          "type": "string"
+        },
+        "shape": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Shape",
+          "type": "array"
+        }
+      },
+      "required": [
+        "dtype"
+      ],
+      "title": "MemoryArray",
+      "type": "object"
+    },
+    "MemoryScalar": {
+      "additionalProperties": false,
+      "properties": {
+        "set_in": {
+          "anyOf": [
+            {
+              "enum": [
+                "ar",
+                "mc",
+                "rp",
+                "ad",
+                "fc",
+                "ca",
+                "cq"
+              ],
+              "type": "string"
+            },
+            {
+              "items": {
+                "enum": [
+                  "ar",
+                  "mc",
+                  "rp",
+                  "ad",
+                  "fc",
+                  "ca",
+                  "cq"
+                ],
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Set In"
+        },
+        "settable": {
+          "default": false,
+          "title": "Settable",
+          "type": "boolean"
+        },
+        "logical_source": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Logical Source"
+        },
+        "file_source": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "File Source"
+        },
+        "encoding_flags": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Encoding Flags"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "budget": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Budget"
+        },
+        "output": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Output"
+        },
+        "obs_type": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Obs Type"
+        },
+        "type": {
+          "enum": [
+            "integer",
+            "double",
+            "string",
+            "logical"
+          ],
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "title": "MemoryScalar",
       "type": "object"
     },
     "Model": {
@@ -1318,6 +1896,43 @@
           "default": null,
           "title": "Dims"
         },
+        "runtime_dims": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "$ref": "#/$defs/RuntimeDim"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Runtime Dims"
+        },
+        "roles": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "$ref": "#/$defs/RoleImplementation"
+                  }
+                ]
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Roles"
+        },
         "blocks": {
           "anyOf": [
             {
@@ -1382,11 +1997,74 @@
           "default": null,
           "title": "Observations"
         },
+        "memory": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "discriminator": {
+                  "mapping": {
+                    "array": "#/$defs/MemoryArray",
+                    "double": "#/$defs/MemoryScalar",
+                    "integer": "#/$defs/MemoryScalar",
+                    "logical": "#/$defs/MemoryScalar",
+                    "string": "#/$defs/MemoryScalar"
+                  },
+                  "propertyName": "type"
+                },
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/MemoryScalar"
+                  },
+                  {
+                    "$ref": "#/$defs/MemoryArray"
+                  }
+                ]
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Memory"
+        },
         "type": {
           "const": "model",
           "default": "model",
           "title": "Type",
           "type": "string"
+        },
+        "dependent_variable": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Dependent Variable"
+        },
+        "solution": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Solution"
+        },
+        "discretizations": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Discretizations",
+          "type": "array"
         }
       },
       "required": [
@@ -1464,6 +2142,43 @@
           "default": null,
           "title": "Dims"
         },
+        "runtime_dims": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "$ref": "#/$defs/RuntimeDim"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Runtime Dims"
+        },
+        "roles": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "$ref": "#/$defs/RoleImplementation"
+                  }
+                ]
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Roles"
+        },
         "blocks": {
           "anyOf": [
             {
@@ -1528,6 +2243,38 @@
           "default": null,
           "title": "Observations"
         },
+        "memory": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "discriminator": {
+                  "mapping": {
+                    "array": "#/$defs/MemoryArray",
+                    "double": "#/$defs/MemoryScalar",
+                    "integer": "#/$defs/MemoryScalar",
+                    "logical": "#/$defs/MemoryScalar",
+                    "string": "#/$defs/MemoryScalar"
+                  },
+                  "propertyName": "type"
+                },
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/MemoryScalar"
+                  },
+                  {
+                    "$ref": "#/$defs/MemoryArray"
+                  }
+                ]
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Memory"
+        },
         "type": {
           "const": "package",
           "default": "package",
@@ -1557,6 +2304,17 @@
           ],
           "default": null,
           "title": "Subtype"
+        },
+        "variant": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Variant"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         }
       },
       "required": [
@@ -1676,6 +2434,41 @@
           "default": null,
           "title": "Deprecated"
         },
+        "label": {
+          "anyOf": [
+            {
+              "enum": [
+                "logical",
+                "layout",
+                "directive",
+                "mixed"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Label"
+        },
+        "affects_values": {
+          "default": false,
+          "title": "Affects Values",
+          "type": "boolean"
+        },
+        "notes": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Notes"
+        },
         "type": {
           "const": "record",
           "default": "record",
@@ -1737,6 +2530,97 @@
         "name"
       ],
       "title": "Record",
+      "type": "object"
+    },
+    "RoleImplementation": {
+      "additionalProperties": false,
+      "description": "How a component implements a cross-component role.",
+      "properties": {
+        "path": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Path"
+        },
+        "bound": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Bound"
+        },
+        "kind": {
+          "anyOf": [
+            {
+              "const": "ncpl",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Kind"
+        },
+        "when": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "When"
+        }
+      },
+      "title": "RoleImplementation",
+      "type": "object"
+    },
+    "RuntimeDim": {
+      "additionalProperties": false,
+      "description": "Runtime-only dimension (valid in memory shapes, not input-file shapes).",
+      "properties": {
+        "set_in": {
+          "enum": [
+            "ar",
+            "mc",
+            "rp",
+            "ad",
+            "fc",
+            "ca",
+            "cq"
+          ],
+          "title": "Set In",
+          "type": "string"
+        },
+        "scope": {
+          "default": "component",
+          "enum": [
+            "component",
+            "model",
+            "simulation"
+          ],
+          "title": "Scope",
+          "type": "string"
+        }
+      },
+      "required": [
+        "set_in"
+      ],
+      "title": "RuntimeDim",
       "type": "object"
     },
     "Simulation": {
@@ -1808,6 +2692,43 @@
           "default": null,
           "title": "Dims"
         },
+        "runtime_dims": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "$ref": "#/$defs/RuntimeDim"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Runtime Dims"
+        },
+        "roles": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "$ref": "#/$defs/RoleImplementation"
+                  }
+                ]
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Roles"
+        },
         "blocks": {
           "anyOf": [
             {
@@ -1871,6 +2792,38 @@
           ],
           "default": null,
           "title": "Observations"
+        },
+        "memory": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "discriminator": {
+                  "mapping": {
+                    "array": "#/$defs/MemoryArray",
+                    "double": "#/$defs/MemoryScalar",
+                    "integer": "#/$defs/MemoryScalar",
+                    "logical": "#/$defs/MemoryScalar",
+                    "string": "#/$defs/MemoryScalar"
+                  },
+                  "propertyName": "type"
+                },
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/MemoryScalar"
+                  },
+                  {
+                    "$ref": "#/$defs/MemoryArray"
+                  }
+                ]
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Memory"
         },
         "type": {
           "const": "simulation",
@@ -1981,6 +2934,41 @@
           ],
           "default": null,
           "title": "Deprecated"
+        },
+        "label": {
+          "anyOf": [
+            {
+              "enum": [
+                "logical",
+                "layout",
+                "directive",
+                "mixed"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Label"
+        },
+        "affects_values": {
+          "default": false,
+          "title": "Affects Values",
+          "type": "boolean"
+        },
+        "notes": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Notes"
         },
         "type": {
           "const": "string",
@@ -2145,6 +3133,41 @@
           "default": null,
           "title": "Deprecated"
         },
+        "label": {
+          "anyOf": [
+            {
+              "enum": [
+                "logical",
+                "layout",
+                "directive",
+                "mixed"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Label"
+        },
+        "affects_values": {
+          "default": false,
+          "title": "Affects Values",
+          "type": "boolean"
+        },
+        "notes": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Notes"
+        },
         "type": {
           "const": "union",
           "default": "union",
@@ -2203,6 +3226,26 @@
         "name"
       ],
       "title": "Union",
+      "type": "object"
+    },
+    "Variant": {
+      "additionalProperties": false,
+      "description": "Links an alternate-encoding package to its canonical base component.",
+      "properties": {
+        "base": {
+          "title": "Base",
+          "type": "string"
+        },
+        "option": {
+          "title": "Option",
+          "type": "string"
+        }
+      },
+      "required": [
+        "base",
+        "option"
+      ],
+      "title": "Variant",
       "type": "object"
     }
   },

@@ -12,17 +12,16 @@ from typing import TYPE_CHECKING, Any, Literal
 import tomli
 from pydantic import BaseModel, ConfigDict, PrivateAttr
 
-from modflow_devtools.spec.formats.mf6_files import Mf6FileSpecs, convert_dfns
-from modflow_devtools.spec.formats.mf6_memory import Mf6MemorySpecs, convert_memory_dfns
-from modflow_devtools.spec.logical import LogicalSpec, load_logical
+from modflow_devtools.spec.convert import convert_dfns
+from modflow_devtools.spec.schema import Common, Spec, load_common
 
 if TYPE_CHECKING:
     from modflow_devtools.dfns.registry import RemoteDfnRegistry
     from modflow_devtools.dfns.schema import Dfns as LegacyDfns
 
-_EXCLUDED_STEMS = frozenset({"common", "flopy", "schema"})
+_EXCLUDED_STEMS = frozenset({"common", "flopy", "schema", "common.schema"})
 
-_FlatDirKind = Literal["mf6_files", "mf6_memory", "legacy_dfn"]
+_DirKind = Literal["spec", "legacy_dfn"]
 
 
 def _import_dfns_registry() -> type[RemoteDfnRegistry]:
@@ -53,14 +52,7 @@ def _auto_sync() -> bool:
     return os.environ.get("MODFLOW_DEVTOOLS_AUTO_SYNC", "").lower() in ("1", "true", "yes")
 
 
-def _find_subdir(root: Path, name: str) -> Path | None:
-    for candidate in (root / "formats" / name, root / name):
-        if candidate.is_dir():
-            return candidate
-    return None
-
-
-def _inspect_flat_dir(root: Path) -> _FlatDirKind:
+def _inspect_dir(root: Path) -> _DirKind:
     if not root.is_dir():
         raise FileNotFoundError(f"Spec directory does not exist: {root}")
 
@@ -82,10 +74,8 @@ def _inspect_flat_dir(root: Path) -> _FlatDirKind:
         sv = data.get("schema_version")
         if isinstance(sv, str) and sv.startswith("2."):
             return "legacy_dfn"
-        if "component" in data and "type" not in data:
-            return "mf6_memory"
         if "type" in data and "name" in data:
-            return "mf6_files"
+            return "spec"
         raise ValueError(f"Unrecognized spec file format in {root}: {sample.name}")
 
     yaml_files = [
@@ -100,63 +90,43 @@ def _inspect_flat_dir(root: Path) -> _FlatDirKind:
     raise FileNotFoundError(f"No spec files found in {root}")
 
 
-def _load_files_from_dir(root: Path) -> Mf6FileSpecs:
-    if not root.is_dir():
-        raise FileNotFoundError(f"Spec directory does not exist: {root}")
-    if (files_dir := _find_subdir(root, "mf6_files")) is not None:
-        return Mf6FileSpecs.load(files_dir)
-    kind = _inspect_flat_dir(root)
-    if kind == "mf6_files":
-        return Mf6FileSpecs.load(root)
-    if kind == "legacy_dfn":
-        return convert_dfns(_load_legacy_dfns(root))
-    raise FileNotFoundError(f"No mf6_files specs found in {root}")
-
-
-def _load_memory_from_dir(root: Path, logical: LogicalSpec) -> Mf6MemorySpecs:
-    if not root.is_dir():
-        raise FileNotFoundError(f"Spec directory does not exist: {root}")
-    if (mem_dir := _find_subdir(root, "mf6_memory")) is not None:
-        return Mf6MemorySpecs.load(mem_dir)
-    kind = _inspect_flat_dir(root)
-    if kind == "mf6_memory":
-        return Mf6MemorySpecs.load(root)
-    if kind == "legacy_dfn":
-        legacy = _load_legacy_dfns(root)
-        file_specs = convert_dfns(legacy)
-        return convert_memory_dfns(legacy, file_specs, logical)
-    raise FileNotFoundError(f"No mf6_memory specs found in {root}")
-
-
-def _resolve_logical_in_dir(root: Path | None, override: Path | None) -> LogicalSpec:
+def _resolve_common_in_dir(root: Path | None, override: Path | None) -> Common:
     if override is not None:
-        return load_logical(override)
-    if root is not None and (root / "logical" / "simulation.toml").is_file():
-        return load_logical(root / "logical")
-    return load_logical()
+        return Common.load(override)
+    if root is not None:
+        for fname in ("common.toml", "common.json"):
+            candidate = root / fname
+            if candidate.is_file():
+                return Common.load(candidate)
+    return load_common()
+
+
+def _load_spec_from_dir(root: Path, common_override: Path | None) -> Spec:
+    kind = _inspect_dir(root)
+    if kind == "spec":
+        return Spec.load(root, common_path=common_override)
+    common = _resolve_common_in_dir(root, common_override)
+    return convert_dfns(_load_legacy_dfns(root), common=common)
 
 
 class SpecRegistry(BaseModel):
     model_config = ConfigDict(arbitrary_types_allowed=True)
 
-    logical_path: Path | None = None
+    common_path: Path | None = None
 
     def model_post_init(self, _context: Any) -> None:
-        if self.logical_path is not None:
-            object.__setattr__(self, "logical_path", self.logical_path.expanduser().resolve())
+        if self.common_path is not None:
+            object.__setattr__(self, "common_path", self.common_path.expanduser().resolve())
 
-    def logical(self) -> LogicalSpec:
-        return _resolve_logical_in_dir(None, self.logical_path)
+    def common(self) -> Common:
+        return _resolve_common_in_dir(None, self.common_path)
 
-    def files(self) -> Mf6FileSpecs:
-        raise NotImplementedError
-
-    def memory(self) -> Mf6MemorySpecs:
+    def spec(self) -> Spec:
         raise NotImplementedError
 
 
 class LocalSpecRegistry(SpecRegistry):
-    """Registry backed by a local spec directory (split layout or legacy DFNs)."""
+    """Registry backed by a local spec directory (native specs or legacy DFNs)."""
 
     path: Path
 
@@ -164,14 +134,11 @@ class LocalSpecRegistry(SpecRegistry):
         super().model_post_init(_context)
         object.__setattr__(self, "path", self.path.expanduser().resolve())
 
-    def logical(self) -> LogicalSpec:
-        return _resolve_logical_in_dir(self.path, self.logical_path)
+    def common(self) -> Common:
+        return _resolve_common_in_dir(self.path, self.common_path)
 
-    def files(self) -> Mf6FileSpecs:
-        return _load_files_from_dir(self.path)
-
-    def memory(self) -> Mf6MemorySpecs:
-        return _load_memory_from_dir(self.path, self.logical())
+    def spec(self) -> Spec:
+        return _load_spec_from_dir(self.path, self.common_path)
 
 
 class RemoteSpecRegistry(SpecRegistry):
@@ -220,28 +187,23 @@ class RemoteSpecRegistry(SpecRegistry):
     def sync(self, force: bool = False) -> None:
         self._dfn_registry().sync(force=force)
 
-    def logical(self) -> LogicalSpec:
-        """Load the logical spec without triggering a network request."""
-        return _resolve_logical_in_dir(self._cached_dir(), self.logical_path)
+    def common(self) -> Common:
+        """Load shared common metadata without triggering a network request."""
+        return _resolve_common_in_dir(self._cached_dir(), self.common_path)
 
-    def files(self) -> Mf6FileSpecs:
-        return _load_files_from_dir(self._resolve_cache_dir())
-
-    def memory(self) -> Mf6MemorySpecs:
-        cache_dir = self._resolve_cache_dir()
-        logical = _resolve_logical_in_dir(cache_dir, self.logical_path)
-        return _load_memory_from_dir(cache_dir, logical)
+    def spec(self) -> Spec:
+        return _load_spec_from_dir(self._resolve_cache_dir(), self.common_path)
 
     @classmethod
     def from_ids(
         cls,
         *ids: str,
-        logical_path: str | PathLike[str] | None = None,
+        common_path: str | PathLike[str] | None = None,
     ) -> dict[str, RemoteSpecRegistry]:
-        lp = Path(logical_path) if logical_path is not None else None
+        cp = Path(common_path) if common_path is not None else None
         registries: dict[str, RemoteSpecRegistry] = {}
         for release_id in ids:
-            registry = cls(release_id=release_id, logical_path=lp)
+            registry = cls(release_id=release_id, common_path=cp)
             if _auto_sync() and registry.cached_tag() is None:
                 registry.sync()
             registries[release_id] = registry
@@ -251,20 +213,20 @@ class RemoteSpecRegistry(SpecRegistry):
     def load(
         cls,
         path: str | PathLike[str],
-        logical_path: str | PathLike[str] | None = None,
+        common_path: str | PathLike[str] | None = None,
     ) -> dict[str, RemoteSpecRegistry]:
         dfn_cls = _import_dfns_registry()
-        lp = Path(logical_path) if logical_path is not None else None
-        return {rid: cls(release_id=rid, logical_path=lp) for rid in dfn_cls.load(path)}
+        cp = Path(common_path) if common_path is not None else None
+        return {rid: cls(release_id=rid, common_path=cp) for rid in dfn_cls.load(path)}
 
     @classmethod
     def load_default(
         cls,
-        logical_path: str | PathLike[str] | None = None,
+        common_path: str | PathLike[str] | None = None,
     ) -> dict[str, RemoteSpecRegistry]:
         dfn_cls = _import_dfns_registry()
-        lp = Path(logical_path) if logical_path is not None else None
-        return {rid: cls(release_id=rid, logical_path=lp) for rid in dfn_cls.load_default()}
+        cp = Path(common_path) if common_path is not None else None
+        return {rid: cls(release_id=rid, common_path=cp) for rid in dfn_cls.load_default()}
 
 
 __all__ = [

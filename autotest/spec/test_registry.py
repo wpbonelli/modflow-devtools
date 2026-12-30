@@ -12,18 +12,15 @@ import pytest
 from modflow_devtools.spec import (
     CURRENT_SPEC_VERSION,
     LocalSpecRegistry,
-    LogicalSpec,
-    Mf6FileSpecs,
-    Mf6MemorySpecs,
     RemoteSpecRegistry,
+    Spec,
     SpecRegistry,
-    check_logical_strict,
-    check_memory_strict,
-    load_logical,
+    check_strict,
+    load_common,
 )
 
 SNAPSHOT_V2_DEV3 = Path(__file__).parents[1] / "dfns" / "__snapshots__" / "v2.0.0.dev3"
-BUNDLED_LOGICAL_DIR = Path(__file__).parents[2] / "modflow_devtools" / "spec" / "logical"
+BUNDLED_COMMON = Path(__file__).parents[2] / "modflow_devtools" / "spec" / "common.toml"
 
 
 @pytest.fixture(scope="module")
@@ -32,140 +29,82 @@ def snapshot_registry() -> LocalSpecRegistry:
 
 
 @pytest.fixture(scope="module")
-def converted_specs(
-    snapshot_registry: LocalSpecRegistry,
-) -> tuple[LogicalSpec, Mf6FileSpecs, Mf6MemorySpecs]:
-    return (
-        snapshot_registry.logical(),
-        snapshot_registry.files(),
-        snapshot_registry.memory(),
-    )
+def converted_spec(snapshot_registry: LocalSpecRegistry) -> Spec:
+    return snapshot_registry.spec()
 
 
 def test_local_registry_legacy_dfn_dir(
     snapshot_registry: LocalSpecRegistry,
-    converted_specs: tuple[LogicalSpec, Mf6FileSpecs, Mf6MemorySpecs],
-):
-    logical, files, memory = converted_specs
+    converted_spec: Spec,
+) -> None:
     assert snapshot_registry.path == SNAPSHOT_V2_DEV3.resolve()
-    assert files.schema_version == CURRENT_SPEC_VERSION
-    assert memory.schema_version == CURRENT_SPEC_VERSION
-    assert "sim-nam" in files.components
-    assert "gwf-npf" in memory.components
-    check_logical_strict(logical, files)
-    check_memory_strict(memory, files, logical)
+    assert converted_spec.schema_version == CURRENT_SPEC_VERSION
+    assert "sim-nam" in converted_spec.components
+    assert converted_spec.components["gwf-npf"].memory is not None
+    check_strict(converted_spec)
 
 
-def test_local_registry_suppresses_legacy_dfns_warning():
+def test_local_registry_suppresses_legacy_dfns_warning() -> None:
     registry = LocalSpecRegistry(path=SNAPSHOT_V2_DEV3)
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
-        files = registry.files()
-    assert "sim-nam" in files.components
+        spec = registry.spec()
+    assert "sim-nam" in spec.components
     dfns_warnings = [w for w in caught if "modflow_devtools.dfns" in str(w.message)]
     assert dfns_warnings == []
 
 
-@pytest.mark.parametrize("nested", [False, True])
-def test_local_registry_split_layout(
-    tmp_path: Path,
-    converted_specs: tuple[LogicalSpec, Mf6FileSpecs, Mf6MemorySpecs],
-    nested: bool,
-):
-    _, files, memory = converted_specs
-    base = tmp_path / "formats" if nested else tmp_path
-    files.dump_dir(base / "mf6_files")
-    memory.dump_dir(base / "mf6_memory")
-
+def test_local_registry_native_dir(tmp_path: Path, converted_spec: Spec) -> None:
+    converted_spec.dump_dir(tmp_path)
     registry = LocalSpecRegistry(path=tmp_path)
-    loaded_files = registry.files()
-    loaded_memory = registry.memory()
-    loaded_logical = registry.logical()
-
-    assert set(loaded_files.components) == set(files.components)
-    assert set(loaded_memory.components) == set(memory.components)
-    assert set(loaded_logical.simulation.variants) == set(load_logical().simulation.variants)
+    loaded = registry.spec()
+    assert loaded == converted_spec
+    assert registry.common() == converted_spec.common
 
 
-def test_local_registry_flat_native_dirs(
+def test_local_registry_common_override_and_in_dir_common(
     tmp_path: Path,
-    converted_specs: tuple[LogicalSpec, Mf6FileSpecs, Mf6MemorySpecs],
-):
-    _, files, memory = converted_specs
-    files_dir = tmp_path / "files_only"
-    mem_dir = tmp_path / "memory_only"
-    files.dump_dir(files_dir)
-    memory.dump_dir(mem_dir)
+    converted_spec: Spec,
+) -> None:
+    converted_spec.dump_dir(tmp_path)
 
-    files_reg = LocalSpecRegistry(path=files_dir)
-    assert set(files_reg.files().components) == set(files.components)
-    with pytest.raises(FileNotFoundError, match="mf6_memory"):
-        files_reg.memory()
-
-    mem_reg = LocalSpecRegistry(path=mem_dir)
-    assert set(mem_reg.memory().components) == set(memory.components)
-    with pytest.raises(FileNotFoundError, match="mf6_files"):
-        mem_reg.files()
-
-
-def test_local_registry_logical_override_and_in_dir_logical(
-    tmp_path: Path,
-    converted_specs: tuple[LogicalSpec, Mf6FileSpecs, Mf6MemorySpecs],
-):
-    _, files, _ = converted_specs
-    files.dump_dir(tmp_path / "mf6_files")
-    local_logical = tmp_path / "logical"
-    shutil.copytree(
-        BUNDLED_LOGICAL_DIR,
-        local_logical,
-        ignore=shutil.ignore_patterns("__pycache__", "*.py"),
-    )
-
-    # Auto-detects <path>/logical when logical_path is not explicitly set.
     reg = LocalSpecRegistry(path=tmp_path)
-    assert reg.logical().simulation.variants == load_logical().simulation.variants
+    assert reg.common() == load_common()
 
-    # Explicit logical_path takes precedence over <path>/logical.
-    explicit_dir = tmp_path / "custom_logical"
-    shutil.copytree(local_logical, explicit_dir)
-    reg_override = LocalSpecRegistry(path=tmp_path, logical_path=explicit_dir)
-    assert reg_override.logical_path == explicit_dir.resolve()
-    assert reg_override.logical().simulation.variants == load_logical().simulation.variants
+    explicit_common = tmp_path / "custom_common.toml"
+    shutil.copyfile(BUNDLED_COMMON, explicit_common)
+    reg_override = LocalSpecRegistry(path=tmp_path, common_path=explicit_common)
+    assert reg_override.common_path == explicit_common.resolve()
+    assert reg_override.common() == load_common()
 
 
-def test_local_registry_errors_on_missing_or_empty_dir(tmp_path: Path):
+def test_local_registry_errors_on_missing_or_empty_dir(tmp_path: Path) -> None:
     missing = LocalSpecRegistry(path=tmp_path / "does_not_exist")
     with pytest.raises(FileNotFoundError):
-        missing.files()
-    with pytest.raises(FileNotFoundError):
-        missing.memory()
+        missing.spec()
 
     empty = tmp_path / "empty"
     empty.mkdir()
     empty_reg = LocalSpecRegistry(path=empty)
     with pytest.raises(FileNotFoundError):
-        empty_reg.files()
+        empty_reg.spec()
 
 
-def test_base_spec_registry_abstract_methods():
+def test_base_spec_registry_abstract_methods() -> None:
     base = SpecRegistry()
-    assert base.logical().simulation.variants == load_logical().simulation.variants
+    assert base.common() == load_common()
     with pytest.raises(NotImplementedError):
-        base.files()
-    with pytest.raises(NotImplementedError):
-        base.memory()
+        base.spec()
 
 
 def test_remote_registry_uses_cached_latest_without_network(
     tmp_path: Path,
-    converted_specs: tuple[LogicalSpec, Mf6FileSpecs, Mf6MemorySpecs],
-):
+    converted_spec: Spec,
+) -> None:
     from modflow_devtools.dfns.registry import RemoteDfnRegistry
 
-    _, files, memory = converted_specs
     tag_dir = tmp_path / "MODFLOW-ORG" / "modflow6" / "6.7.0"
-    files.dump_dir(tag_dir / "mf6_files")
-    memory.dump_dir(tag_dir / "mf6_memory")
+    converted_spec.dump_dir(tag_dir)
 
     registry = RemoteSpecRegistry(release_id="MODFLOW-ORG/modflow6@latest")
 
@@ -174,17 +113,16 @@ def test_remote_registry_uses_cached_latest_without_network(
         patch("modflow_devtools.dfns.registry.urllib.request.urlopen") as mock_open,
     ):
         assert registry.cached_tag() == "6.7.0"
-        loaded_logical = registry.logical()
-        loaded_files = registry.files()
-        loaded_memory = registry.memory()
+        loaded_common = registry.common()
+        loaded_spec = registry.spec()
 
     mock_open.assert_not_called()
-    assert "sim-nam" in loaded_files.components
-    assert "gwf-npf" in loaded_memory.components
-    assert loaded_logical.simulation.variants == load_logical().simulation.variants
+    assert "sim-nam" in loaded_spec.components
+    assert loaded_spec.components["gwf-npf"].memory is not None
+    assert loaded_common == load_common()
 
 
-def test_remote_registry_converts_cached_legacy_dfns_without_network(tmp_path: Path):
+def test_remote_registry_converts_cached_legacy_dfns_without_network(tmp_path: Path) -> None:
     from modflow_devtools.dfns.registry import RemoteDfnRegistry
 
     tag_dir = tmp_path / "MODFLOW-ORG" / "modflow6-nightly-build" / "20260101"
@@ -196,27 +134,24 @@ def test_remote_registry_converts_cached_legacy_dfns_without_network(tmp_path: P
         patch.object(RemoteDfnRegistry, "base_cache_path", return_value=tmp_path),
         patch("modflow_devtools.dfns.registry.urllib.request.urlopen") as mock_open,
     ):
-        loaded_files = registry.files()
-        loaded_memory = registry.memory()
+        loaded_spec = registry.spec()
 
     mock_open.assert_not_called()
-    assert loaded_files.schema_version == CURRENT_SPEC_VERSION
-    assert loaded_memory.schema_version == CURRENT_SPEC_VERSION
-    assert "gwf-chd" in loaded_files.components
-    assert "gwf-npf" in loaded_memory.components
+    assert loaded_spec.schema_version == CURRENT_SPEC_VERSION
+    assert "gwf-chd" in loaded_spec.components
+    assert loaded_spec.components["gwf-npf"].memory is not None
 
 
 def test_remote_registry_syncs_when_uncached(
     tmp_path: Path,
-    converted_specs: tuple[LogicalSpec, Mf6FileSpecs, Mf6MemorySpecs],
-):
+    converted_spec: Spec,
+) -> None:
     from modflow_devtools.dfns.registry import RemoteDfnRegistry
 
-    _, files, _ = converted_specs
     tag_dir = tmp_path / "MODFLOW-ORG" / "modflow6" / "6.7.0"
 
     def fake_sync(self: RemoteDfnRegistry, force: bool = False) -> None:
-        files.dump_dir(tag_dir / "mf6_files")
+        converted_spec.dump_dir(tag_dir)
 
     registry = RemoteSpecRegistry(release_id="MODFLOW-ORG/modflow6@6.7.0")
 
@@ -225,13 +160,13 @@ def test_remote_registry_syncs_when_uncached(
         patch.object(RemoteDfnRegistry, "sync", fake_sync),
     ):
         assert registry.cached_tag() is None
-        loaded_files = registry.files()
+        loaded_spec = registry.spec()
         assert registry.cached_tag() == "6.7.0"
 
-    assert "sim-nam" in loaded_files.components
+    assert "sim-nam" in loaded_spec.components
 
 
-def test_remote_registry_from_ids_load_and_load_default(tmp_path: Path, monkeypatch):
+def test_remote_registry_from_ids_load_and_load_default(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.delenv("MODFLOW_DEVTOOLS_AUTO_SYNC", raising=False)
 
     regs = RemoteSpecRegistry.from_ids("MODFLOW-ORG/modflow6@6.7.0")

@@ -1,4 +1,4 @@
-"""Per-file encoding schema for MODFLOW 6 input files."""
+"""Unified MODFLOW 6 specification schema (logical, input-file, and runtime memory)."""
 
 from __future__ import annotations
 
@@ -33,6 +33,10 @@ from pydantic import (
 from pydantic.json_schema import SkipJsonSchema
 
 from modflow_devtools.spec._common import CURRENT_SPEC_VERSION, to_toml_safe
+from modflow_devtools.spec.memory import DimScope, MemoryVariable, RuntimeDim
+
+_DEFAULT_COMMON_PATH = Path(__file__).parent / "common.toml"
+_SCHEMA_JSON_NAMES = frozenset({"schema.json", "common.schema.json"})
 
 _IDENT_RE = re.compile(r"^[A-Za-z_]\w*$")
 _DIM_RE = re.compile(r"^[A-Za-z_]\w*$")
@@ -47,9 +51,141 @@ _SHAPE_FORMS = (
     "optionally prefixed by a bound (<, <=, >, >=)"
 )
 
+OptionLabel = Literal["logical", "layout", "directive", "mixed"]
+RoleKeyKind = Literal["index", "pk", "ncpl_align"]
 Index = bool | Literal["signed"]
 CellModel = Literal["model1", "model2"] | None
 PeriodPersistence = Literal["none", "replace", "per_array", "per_setting"]
+
+
+class Option(BaseModel):
+    """Classification of an option field."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    label: OptionLabel
+    affects_values: bool = False
+    """Whether the option changes what stored values of other fields mean."""
+    notes: str | None = None
+
+
+class Role(BaseModel):
+    """Cross-component interface definition in ``common.toml``."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    key_kind: RoleKeyKind
+    gate_option: str | None = None
+    description: str | None = None
+
+
+class RoleImplementation(BaseModel):
+    """How a component implements a cross-component role."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    path: str | None = None
+    bound: str | None = None
+    kind: Literal["ncpl"] | None = None
+    when: str | None = None
+
+    @model_validator(mode="after")
+    def _validate_exactly_one_source(self) -> RoleImplementation:
+        sources = [self.path is not None, self.bound is not None, self.kind is not None]
+        if sum(sources) != 1:
+            raise ValueError(
+                "RoleImplementation requires exactly one of 'path', 'bound', or 'kind'"
+            )
+        if self.path is not None:
+            parts = self.path.split(".")
+            if len(parts) != 2 or not all(_IDENT_RE.match(p) for p in parts):
+                raise ValueError(
+                    f"RoleImplementation path {self.path!r} must have form 'block.field'"
+                )
+        if self.bound is not None and not _IDENT_RE.match(self.bound):
+            raise ValueError(
+                f"RoleImplementation bound {self.bound!r} must be a dimension identifier"
+            )
+        if self.when is not None and not _IDENT_RE.match(self.when):
+            raise ValueError(f"RoleImplementation when {self.when!r} must be an option identifier")
+        return self
+
+
+def _load_role_implementation(value: Any) -> Any:
+    if isinstance(value, str):
+        if value.startswith("<="):
+            return {"bound": value[2:]}
+        if value == "ncpl":
+            return {"kind": value}
+        return {"path": value}
+    return value
+
+
+def _dump_role_implementation(impl: RoleImplementation) -> Any:
+    if impl.when is None:
+        if impl.path is not None:
+            return impl.path
+        if impl.bound is not None:
+            return f"<={impl.bound}"
+        if impl.kind is not None:
+            return impl.kind
+    return impl.model_dump(exclude_none=True)
+
+
+RoleImplementationT = Annotated[
+    RoleImplementation,
+    BeforeValidator(_load_role_implementation, json_schema_input_type=str | RoleImplementation),
+    PlainSerializer(_dump_role_implementation),
+]
+
+
+class Variant(BaseModel):
+    """Links an alternate-encoding package to its canonical base component."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    base: str
+    option: str
+
+
+class Common(BaseModel):
+    """Corpus-level shared metadata stored in ``common.toml``."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    schema_version: str = CURRENT_SPEC_VERSION
+    roles: dict[str, Role] = PydanticField(default_factory=dict)
+    options: dict[str, Option] = PydanticField(default_factory=dict)
+
+    def dump_toml(self) -> str:
+        raw = self.model_dump(exclude_defaults=True, exclude_none=True)
+        raw["schema_version"] = self.schema_version
+        return tomli_w.dumps(to_toml_safe(raw))
+
+    @classmethod
+    def load(cls, path: str | PathLike[str] | None = None) -> Common:
+        target = _DEFAULT_COMMON_PATH if path is None else Path(path).expanduser().resolve()
+        if target.is_dir():
+            if (target / "common.toml").is_file():
+                target = target / "common.toml"
+            elif (target / "common.json").is_file():
+                target = target / "common.json"
+            else:
+                raise FileNotFoundError(f"No common.toml or common.json found in {target}")
+        if not target.is_file():
+            raise FileNotFoundError(f"Common spec file does not exist: {target}")
+        if target.suffix == ".json":
+            with target.open("r", encoding="utf-8") as f:
+                data = json.load(f)
+        else:
+            with target.open("rb") as f:
+                data = tomli.load(f)
+        return cls.model_validate(data)
+
+
+def load_common(path: str | PathLike[str] | None = None) -> Common:
+    """Load corpus-level shared metadata (bundled ``common.toml`` by default)."""
+    return Common.load(path)
 
 
 class InputFieldBase(BaseModel):
@@ -66,6 +202,9 @@ class InputFieldBase(BaseModel):
     tagged: bool = True
     removed: str | None = None
     deprecated: str | None = None
+    label: OptionLabel | None = None
+    affects_values: bool = False
+    notes: str | None = None
 
     @field_validator("when")
     @classmethod
@@ -81,6 +220,14 @@ class InputFieldBase(BaseModel):
             return tuple(freeze(i) for i in x) if isinstance(x, list) else x
 
         return freeze(v)
+
+    @model_validator(mode="after")
+    def _check_option_attrs(self) -> InputFieldBase:
+        if self.label is None and (self.affects_values or self.notes is not None):
+            raise ValueError(
+                f"{type(self).__name__} {self.name!r}: affects_values and notes require label"
+            )
+        return self
 
     @model_serializer(mode="wrap")
     def _serialize(self, handler: Any, info: SerializationInfo) -> dict[str, Any]:
@@ -175,7 +322,7 @@ class ForeignKey(BaseModel):
         if len(parts) != 2 or not all(_IDENT_RE.match(p) for p in parts):
             raise ValueError(
                 f"fk path {v!r} must be a local 'block.field' path "
-                "(the file spec holds no references to other components)"
+                "(input fields hold no references to other components)"
             )
         return v
 
@@ -631,7 +778,7 @@ class InputDim(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     value: str
-    scope: Literal["component", "model", "simulation"] = "component"
+    scope: DimScope = "component"
 
 
 def _parents_as_set(parent: str | list[str] | None) -> set[str]:
@@ -1110,8 +1257,57 @@ class ComponentBase(BaseModel):
     ftype: str | None = None
     developmode: bool = False
     dims: dict[str, InputDim] | None = None
+    runtime_dims: dict[str, RuntimeDim] | None = None
+    roles: dict[str, RoleImplementationT] | None = None
     blocks: dict[str, Block] | None = None
     observations: dict[str, ObservationField] | None = None
+    memory: dict[str, MemoryVariable] | None = None
+
+    @field_validator("runtime_dims")
+    @classmethod
+    def _check_runtime_dim_names(
+        cls, v: dict[str, RuntimeDim] | None
+    ) -> dict[str, RuntimeDim] | None:
+        for dim_name in v or {}:
+            if not _DIM_RE.fullmatch(dim_name):
+                raise ValueError(f"Runtime dimension name {dim_name!r} must be an identifier")
+        return v
+
+    @field_validator("memory")
+    @classmethod
+    def _check_memory_names(
+        cls, v: dict[str, MemoryVariable] | None
+    ) -> dict[str, MemoryVariable] | None:
+        for var_name in v or {}:
+            if not _IDENT_RE.fullmatch(var_name):
+                raise ValueError(f"Memory variable name {var_name!r} must be an identifier")
+        return v
+
+    @model_validator(mode="after")
+    def _check_option_field_placement(self) -> ComponentBase:
+        def _reject_option_attrs(field: InputField, location: str) -> None:
+            if field.label is not None or field.affects_values or field.notes is not None:
+                raise ValueError(
+                    f"{self.name}: {location} field {field.name!r}: option classification "
+                    "attributes (label, affects_values, notes) are only valid on top-level "
+                    "fields of the 'options' block"
+                )
+
+        for bname, block in (self.blocks or {}).items():
+            if block.header is not None:
+                for f in iter_subfields(block.header.field):
+                    _reject_option_attrs(f, f"block {bname!r} header")
+            for field in block.fields.values():
+                if bname == "options":
+                    for sub in list(iter_subfields(field))[1:]:
+                        _reject_option_attrs(sub, "nested options")
+                else:
+                    for sub in iter_subfields(field):
+                        _reject_option_attrs(sub, f"block {bname!r}")
+        for obs_name, obs_field in (self.observations or {}).items():
+            for sub in iter_subfields(obs_field):
+                _reject_option_attrs(sub, f"observation {obs_name!r}")
+        return self
 
     @model_serializer(mode="wrap")
     def _serialize(self, handler: Any) -> dict[str, Any]:
@@ -1129,6 +1325,39 @@ class ComponentBase(BaseModel):
         if strip_names:
             kwargs["context"] = {**(kwargs.get("context") or {}), "strip_names": True}
         return self.model_dump_json(**kwargs)
+
+    def dump_toml(self, *, schema_version: str | None = None) -> str:
+        raw = self.dump(exclude_defaults=True, exclude_none=True)
+        sv = self.schema_version if schema_version is None else schema_version
+        ordered: dict[str, Any] = {}
+        for key in (
+            "type",
+            "schema_version",
+            "name",
+            "parent",
+            "ftype",
+            "multi",
+            "subtype",
+            "developmode",
+            "dependent_variable",
+            "solution",
+            "discretizations",
+            "variant",
+            "dims",
+            "runtime_dims",
+            "roles",
+            "blocks",
+            "observations",
+            "memory",
+        ):
+            if key == "schema_version":
+                raw.pop("schema_version", None)
+                if sv is not None:
+                    ordered["schema_version"] = sv
+            elif key in raw:
+                ordered[key] = raw.pop(key)
+        ordered.update(raw)
+        return tomli_w.dumps(to_toml_safe(ordered))
 
     def get_fields(self, recurse: bool = False) -> OMD:
         items: list[tuple[str, InputField]] = []
@@ -1156,12 +1385,16 @@ class Simulation(ComponentBase):
 
 class Model(ComponentBase):
     type: Literal["model"] = "model"
+    dependent_variable: str | None = None
+    solution: str | None = None
+    discretizations: list[str] = PydanticField(default_factory=list)
 
 
 class Package(ComponentBase):
     type: Literal["package"] = "package"
     multi: bool = False
     subtype: Literal["solution", "exchange", "stress", "advanced", "utility"] | None = None
+    variant: Variant | None = None
 
 
 Component = Annotated[
@@ -1301,7 +1534,7 @@ def _check_record_keys(
             chain.append(scope)
 
 
-def _validate_local_fks(component: ComponentBase, spec: Mf6FileSpecs) -> None:
+def _validate_local_fks(component: ComponentBase, spec: Spec) -> None:
     def _check_fk(field: InputField, fk: ForeignKey, visible: Mapping[str, InputField]) -> None:
         if fk.bound is not None:
             where = f"{component.name}: Field {field.name!r} fk bound={fk.bound!r}"
@@ -1399,7 +1632,7 @@ def iter_files_with_context(
                     yield from iter_files_with_context(item.arms, record_siblings=None)
 
 
-def _validate_file_links(component: ComponentBase, spec: Mf6FileSpecs) -> None:
+def _validate_file_links(component: ComponentBase, spec: Spec) -> None:
     for block in (component.blocks or {}).values():
         for file_field, direct_siblings, record_siblings in iter_files_with_context(block.fields):
             if (
@@ -1448,7 +1681,7 @@ def _is_cellid(field: InputField) -> bool:
     return isinstance(field, CellID) or (isinstance(field, Array) and field.dtype == "cellid")
 
 
-def _validate_cellid_fields(component: ComponentBase, spec: Mf6FileSpecs) -> None:
+def _validate_cellid_fields(component: ComponentBase, spec: Spec) -> None:
     is_exchange = getattr(component, "subtype", None) == "exchange"
     has_exchange_parent = any(
         getattr(spec.components.get(p), "subtype", None) == "exchange"
@@ -1538,7 +1771,7 @@ def _validate_observations(component: ComponentBase) -> None:
             raise ValueError(f"{where}: each form must fill id and at most id2")
 
 
-def _validate_developmode(model: Model, spec: Mf6FileSpecs) -> None:
+def _validate_developmode(model: Model, spec: Spec) -> None:
     if not model.developmode:
         return
     models = [c for c in spec.components.values() if isinstance(c, Model)]
@@ -1555,7 +1788,7 @@ def _validate_developmode(model: Model, spec: Mf6FileSpecs) -> None:
             raise ValueError(f"{name}: must be developmode, because {model.name} is")
 
 
-def _validate_array_shapes(component: ComponentBase, spec: Mf6FileSpecs) -> None:
+def _validate_array_shapes(component: ComponentBase, spec: Spec) -> None:
     if not component.blocks:
         return
     known_dims = spec.input_dims(component.name)
@@ -1615,18 +1848,28 @@ def _inject_names(comp_data: dict[str, Any]) -> None:
                 _inject_field_names(header_field.get("arms") or {})
 
 
-class Mf6FileSpecs(BaseModel):
+def _field_option(component: ComponentBase, option_name: str) -> Option | None:
+    opt_block = (component.blocks or {}).get("options")
+    if opt_block is None:
+        return None
+    field = opt_block.fields.get(option_name)
+    if field is None or field.label is None:
+        return None
+    return Option(label=field.label, affects_values=field.affects_values, notes=field.notes)
+
+
+class Spec(BaseModel):
+    """Complete MODFLOW 6 specification: shared metadata plus per-component specs."""
+
     model_config = ConfigDict(extra="forbid")
 
+    common: Common = PydanticField(default_factory=Common)
     components: dict[str, Component] = PydanticField(default_factory=dict)
 
     @computed_field  # type: ignore[prop-decorator]
     @property
     def schema_version(self) -> str:
-        for c in self.components.values():
-            if c.schema_version is not None:
-                return c.schema_version
-        return CURRENT_SPEC_VERSION
+        return self.common.schema_version
 
     @property
     def root(self) -> Simulation | None:
@@ -1634,6 +1877,18 @@ class Mf6FileSpecs(BaseModel):
             if isinstance(c, Simulation):
                 return c
         return None
+
+    @property
+    def models(self) -> dict[str, Model]:
+        return {n: c for n, c in self.components.items() if isinstance(c, Model)}
+
+    @property
+    def variants(self) -> dict[str, Variant]:
+        return {
+            n: c.variant
+            for n, c in self.components.items()
+            if isinstance(c, Package) and c.variant is not None
+        }
 
     def children(self, name: str) -> dict[str, Component]:
         component = self.components[name]
@@ -1645,6 +1900,58 @@ class Mf6FileSpecs(BaseModel):
         """Child component names under ``context`` sharing file type ``token``."""
         token = token.upper()
         return sorted(n for n, c in self.children(context).items() if c.ftype == token)
+
+    def base_component(self, component_name: str) -> str | None:
+        comp = self.components.get(component_name)
+        if isinstance(comp, Package) and comp.variant is not None:
+            return comp.variant.base
+        return None
+
+    def variant_family(self, component_name: str) -> set[str]:
+        """Return ``component_name`` with its base and sibling variant components."""
+        base = self.base_component(component_name) or component_name
+        family = {base}
+        for cname, comp in self.components.items():
+            if isinstance(comp, Package) and comp.variant is not None and comp.variant.base == base:
+                family.add(cname)
+        return family
+
+    def option(self, component_name: str, option_name: str) -> Option | None:
+        """Resolve an option's classification: component, variant base, then common."""
+        comp = self.components.get(component_name)
+        if comp is not None:
+            opt = _field_option(comp, option_name)
+            if opt is not None:
+                return opt
+        base_name = self.base_component(component_name)
+        if base_name is not None:
+            base = self.components.get(base_name)
+            if base is not None:
+                opt = _field_option(base, option_name)
+                if opt is not None:
+                    return opt
+        return self.common.options.get(option_name)
+
+    def classify_option(self, component_name: str, option_name: str) -> Option:
+        spec = self.option(component_name, option_name)
+        if spec is None:
+            raise KeyError(
+                f"Option {option_name!r} on component {component_name!r} is not classified"
+            )
+        return spec
+
+    def roles_for(self, component_name: str) -> dict[str, RoleImplementation]:
+        comp = self.components.get(component_name)
+        if comp is None or not comp.roles:
+            return {}
+        return dict(comp.roles)
+
+    def implementations_of(self, role_name: str) -> dict[str, RoleImplementation]:
+        return {
+            cname: comp.roles[role_name]
+            for cname, comp in self.components.items()
+            if comp.roles and role_name in comp.roles
+        }
 
     def _parents_in_models(self, parent: str | list[str] | None) -> set[str]:
         result: set[str] = set()
@@ -1666,7 +1973,7 @@ class Mf6FileSpecs(BaseModel):
         self,
         provider_name: str,
         requester_name: str,
-        scope: Literal["component", "model", "simulation"],
+        scope: DimScope,
     ) -> bool:
         """Whether a dim with ``scope`` on ``provider_name`` reaches ``requester_name``."""
         if provider_name == requester_name:
@@ -1691,20 +1998,59 @@ class Mf6FileSpecs(BaseModel):
                     visible.add(dim_name)
         return visible
 
+    def local_runtime_dims(self, component_name: str) -> set[str]:
+        comp = self.components.get(component_name)
+        if comp is None or not comp.runtime_dims:
+            return set()
+        return set(comp.runtime_dims.keys())
+
+    def runtime_dims_for(self, component_name: str) -> set[str]:
+        visible = self.local_runtime_dims(component_name)
+        if component_name not in self.components:
+            return visible
+        for cname, comp in self.components.items():
+            if cname == component_name or not comp.runtime_dims:
+                continue
+            for dim_name, dim in comp.runtime_dims.items():
+                if self.dim_visible_to(cname, component_name, dim.scope):
+                    visible.add(dim_name)
+        return visible
+
+    def all_dims_for(self, component_name: str) -> set[str]:
+        input_dims = self.input_dims(component_name) if component_name in self.components else set()
+        return input_dims | self.runtime_dims_for(component_name)
+
+    def settable_variables(self, component_name: str) -> dict[str, MemoryVariable]:
+        comp = self.components.get(component_name)
+        if comp is None or not comp.memory:
+            return {}
+        return {k: v for k, v in comp.memory.items() if v.settable}
+
+    def encoded_variables(self, component_name: str) -> dict[str, list[str]]:
+        comp = self.components.get(component_name)
+        if comp is None or not comp.memory:
+            return {}
+        return {k: list(v.encoding_flags) for k, v in comp.memory.items() if v.encoding_flags}
+
     @model_validator(mode="after")
-    def _validate_schema_version(self) -> Mf6FileSpecs:
-        versions = {
-            c.schema_version for c in self.components.values() if c.schema_version is not None
-        }
+    def _validate_collection(self) -> Spec:
+        versions = {self.common.schema_version}
+        for key, comp in self.components.items():
+            if key != comp.name:
+                raise ValueError(
+                    f"Spec component key {key!r} does not match component name {comp.name!r}"
+                )
+            if comp.schema_version is not None:
+                versions.add(comp.schema_version)
         if len(versions) > 1:
             raise ValueError(
-                "All components must share the same schema_version; "
-                f"found: {sorted(str(v) for v in versions)}"
+                "All components and common.toml must share the same schema_version; "
+                f"found: {sorted(versions)}"
             )
         return self
 
     @model_validator(mode="after")
-    def _validate_relations(self) -> Mf6FileSpecs:
+    def _validate_relations(self) -> Spec:
         for name, component in self.components.items():
             if component.dims:
                 _resolve_derived_dims(component, self.input_dims(name))
@@ -1724,20 +2070,42 @@ class Mf6FileSpecs(BaseModel):
         out_dir = Path(path).expanduser().resolve()
         out_dir.mkdir(parents=True, exist_ok=True)
         written: list[Path] = []
+        common_path = out_dir / "common.toml"
+        common_path.write_text(self.common.dump_toml(), encoding="utf-8")
+        written.append(common_path)
         for name, comp in sorted(self.components.items()):
-            raw = comp.dump(exclude_defaults=True, exclude_none=True)
-            raw["schema_version"] = comp.schema_version or self.schema_version
             out_path = out_dir / f"{name}.toml"
-            with out_path.open("wb") as f:
-                tomli_w.dump(to_toml_safe(raw), f)
+            out_path.write_text(
+                comp.dump_toml(schema_version=comp.schema_version or self.schema_version),
+                encoding="utf-8",
+            )
             written.append(out_path)
         return written
 
     @classmethod
-    def load(cls, path: str | PathLike[str]) -> Mf6FileSpecs:
+    def load(
+        cls,
+        path: str | PathLike[str],
+        *,
+        common_path: str | PathLike[str] | None = None,
+    ) -> Spec:
         src = Path(path).expanduser().resolve()
-        toml_paths = sorted(src.glob("*.toml"))
-        json_paths = sorted(src.glob("*.json"))
+        if not src.is_dir():
+            raise FileNotFoundError(f"Spec directory does not exist: {src}")
+
+        if common_path is not None:
+            common = Common.load(common_path)
+        elif (src / "common.toml").is_file():
+            common = Common.load(src / "common.toml")
+        elif (src / "common.json").is_file():
+            common = Common.load(src / "common.json")
+        else:
+            common = load_common()
+
+        toml_paths = sorted(p for p in src.glob("*.toml") if p.stem != "common")
+        json_paths = sorted(
+            p for p in src.glob("*.json") if p.name not in _SCHEMA_JSON_NAMES and p.stem != "common"
+        )
         components: dict[str, Any] = {}
         if toml_paths:
             for p in toml_paths:
@@ -1747,13 +2115,11 @@ class Mf6FileSpecs(BaseModel):
                 components[data["name"]] = data
         elif json_paths:
             for p in json_paths:
-                if p.name == "schema.json":
-                    continue
                 with p.open("r", encoding="utf-8") as f:
                     data = json.load(f)
                 _inject_names(data)
                 components[data["name"]] = data
-        return cls(components=components)
+        return cls(common=common, components=components)
 
 
 def component_json_schema() -> dict[str, Any]:
@@ -1762,9 +2128,25 @@ def component_json_schema() -> dict[str, Any]:
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "$id": (
             "https://raw.githubusercontent.com/MODFLOW-ORG/modflow-devtools/main/"
-            "modflow_devtools/spec/formats/mf6_files/schema.json"
+            "modflow_devtools/spec/schema.json"
         ),
-        "title": "MODFLOW 6 input-file encoding IDL",
-        "description": "Lean per-file encoding schema for MODFLOW 6 component input files.",
+        "title": "MODFLOW 6 component specification",
+        "description": (
+            "Unified per-component schema for MODFLOW 6 (logical, input-file, and runtime memory)."
+        ),
+        **schema,
+    }
+
+
+def common_json_schema() -> dict[str, Any]:
+    schema = TypeAdapter(Common).json_schema()
+    return {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "$id": (
+            "https://raw.githubusercontent.com/MODFLOW-ORG/modflow-devtools/main/"
+            "modflow_devtools/spec/common.schema.json"
+        ),
+        "title": "MODFLOW 6 shared specification",
+        "description": "Corpus-level shared roles and common option classifications.",
         **schema,
     }

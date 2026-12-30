@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from typing import Any
 
 CURRENT_SPEC_VERSION = "0.1.0"
-"""Version of the specification. The logical spec and both format specs share it."""
+"""Version of the MODFLOW 6 specification."""
 
 
 @dataclass(frozen=True)
@@ -32,8 +32,7 @@ def to_toml_safe(value: Any) -> Any:
         scalars = {
             k: to_toml_safe(v) for k, v in value.items() if not isinstance(v, (dict, list, tuple))
         }
-        composites = {
-            k: to_toml_safe(v) for k, v in value.items() if isinstance(v, (dict, list, tuple))
-        }
-        return {**scalars, **composites}
+        lists = {k: to_toml_safe(v) for k, v in value.items() if isinstance(v, (list, tuple))}
+        tables = {k: to_toml_safe(v) for k, v in value.items() if isinstance(v, dict)}
+        return {**scalars, **lists, **tables}
     return value
