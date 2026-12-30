@@ -159,3 +159,49 @@ def test_remote_registry_from_ids_load_and_load_default(tmp_path: Path, monkeypa
     defaults = RemoteSpecRegistry.load_default()
     assert len(defaults) >= 1
     assert all(isinstance(r, RemoteSpecRegistry) for r in defaults.values())
+
+
+def test_remote_registry_uses_populated_cache_path_without_network(
+    tmp_path: Path,
+    converted_spec: Spec,
+    monkeypatch,
+) -> None:
+    from modflow_devtools.dfns.registry import RemoteDfnRegistry
+
+    spec_dir = tmp_path / "custom_cache"
+    converted_spec.dump_dir(spec_dir)
+
+    registry = RemoteSpecRegistry(release_id="MODFLOW-ORG/modflow6@6.7.0")
+    monkeypatch.setattr(RemoteSpecRegistry, "cache_path", property(lambda self: spec_dir))
+    with (
+        patch.object(RemoteDfnRegistry, "sync") as mock_sync,
+        patch("modflow_devtools.dfns.registry.urllib.request.urlopen") as mock_open,
+    ):
+        loaded = registry.spec()
+
+    mock_sync.assert_not_called()
+    mock_open.assert_not_called()
+    assert "sim-nam" in loaded.components
+
+
+def test_remote_registry_respects_dfn_registry_cache_path_override(
+    tmp_path: Path,
+    converted_spec: Spec,
+    monkeypatch,
+) -> None:
+    from modflow_devtools.dfns.registry import RemoteDfnRegistry
+
+    spec_dir = tmp_path / "dfn_cache"
+    converted_spec.dump_dir(spec_dir)
+
+    registry = RemoteSpecRegistry(release_id="MODFLOW-ORG/modflow6@6.7.0")
+    monkeypatch.setattr(RemoteDfnRegistry, "cache_path", property(lambda self: spec_dir))
+    with (
+        patch.object(RemoteDfnRegistry, "sync") as mock_sync,
+        patch("modflow_devtools.dfns.registry.urllib.request.urlopen") as mock_open,
+    ):
+        loaded = registry.spec()
+
+    mock_sync.assert_not_called()
+    mock_open.assert_not_called()
+    assert "sim-nam" in loaded.components

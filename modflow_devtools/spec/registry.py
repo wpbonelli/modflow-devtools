@@ -130,10 +130,12 @@ class RemoteSpecRegistry(SpecRegistry):
     def _cached_dir(self) -> Path | None:
         reg = self._dfn_registry()
         repo, tag = self.release_id.split("@")
-        if tag == "latest" and reg._latest is not None:
-            candidate = reg.base_cache_path() / repo / reg._latest
+        if tag != "latest" or reg._latest is not None:
+            candidate = self.cache_path
             if candidate.is_dir() and any(candidate.iterdir()):
                 return candidate
+            if tag != "latest":
+                return None
         cached = reg.cached_tag()
         if cached is not None:
             return reg.base_cache_path() / repo / cached
@@ -144,7 +146,7 @@ class RemoteSpecRegistry(SpecRegistry):
         if cached is not None:
             return cached
         self.sync()
-        return self._dfn_registry().cache_path
+        return self.cache_path
 
     @property
     def cache_path(self) -> Path:
