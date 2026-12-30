@@ -2,6 +2,7 @@
 
 import warnings
 
+from modflow_devtools.dims import dim_input, dim_value, split_bound
 from modflow_devtools.spec._common import CURRENT_SPEC_VERSION, ValidationIssue
 from modflow_devtools.spec.convert import convert_component, convert_dfns
 from modflow_devtools.spec.memory import (
@@ -56,11 +57,8 @@ from modflow_devtools.spec.schema import (
     admits,
     component_json_schema,
     covering_selector,
-    dim_input,
-    dim_value,
     iter_files_with_context,
     iter_subfields,
-    split_bound,
 )
 from modflow_devtools.spec.validate import check_strict, validate
 
