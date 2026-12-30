@@ -160,7 +160,7 @@ Resolution checks `[components.<component>]`, then `[components.<base>]` for var
 - `stage`: `"none" | "constant" | "edit" | "run"` (default `"none"`). When a derived value controlled by this option can be resolved: `constant` (class-level), `edit` (static inputs available before running MF6, such as `k22overk` or `storagecoefficient`), or `run` (depends on simulated state, such as `local_z` or `auxmultname`). A `layout` option cannot have `stage = "run"`.
 - `notes`: `string | null` (default `null`).
 
-Tools use `options.toml` to separate logical model data from layout/directive encoding metadata (for example, placing `logical`/`mixed` options in xarray `Dataset.attrs` and `layout`/`directive` options in `Dataset.encoding`, or ignoring `layout`/`directive` options during logical equivalence comparisons).
+Tools use `options.toml` to separate logical model data from layout/directive encoding metadata (for example, placing `logical`/`mixed` options in xarray `Dataset.attrs` and `layout`/`directive` options in `Dataset.encoding`, or ignoring `directive` options when comparing models). A `layout` option whose `stage` is not `none` changes what stored values mean, as `k22overk` does for `k22`. A comparison must decode those values or compare the option too.
 
 ### Relational constraints
 
@@ -192,7 +192,7 @@ Each `err_*` / `warn_*` view has a matching row in `rule_meta(name, severity, ki
 - `build_static_catalog(logical, file_specs)` derives static catalog rows from `logical/` and `formats/mf6_files/`.
 - `create_constraint_db(logical, file_specs)` initializes a SQLite database with `constraints.sql` and seeded static catalog tables.
 - `export_constraints_sql(logical, file_specs)` produces a single standalone `.sql` script (including static `INSERT` statements) for non-Python consumers.
-- `validate_constraints(sql, logical=..., file_specs=...)` / `check_constraints_strict(...)` execute `constraints.sql` in memory, verify static catalog seeding, run `SELECT * FROM <view> LIMIT 0` on every view, and check `rule_meta` coverage, severities, and `{col}` placeholders.
+- `validate_constraints(sql, logical=..., file_specs=...)` / `check_constraints_strict(...)` execute `constraints.sql` in memory, verify static catalog seeding, run `SELECT * FROM <view> LIMIT 0` on every view, check that component and option names in the SQL exist in `file_specs`, and check `rule_meta` coverage, severities, and `{col}` placeholders.
 - `evaluate_constraints(conn)` queries every registered violation view and returns typed `RuleViolation` records; `diagnose_constraints(conn)` reports firing counts and dynamic base-table coverage per view.
 
 ### Validation

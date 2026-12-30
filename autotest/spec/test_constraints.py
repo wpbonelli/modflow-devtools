@@ -638,3 +638,22 @@ def test_validate_constraints_catches_broken_views_and_metadata() -> None:
 
     with pytest.raises(ValueError, match="Constraint validation failed"):
         check_constraints_strict(bad_meta)
+
+
+@pytest.mark.parametrize(
+    "old, new, check",
+    [
+        ("perched.option = 'perched'", "perched.option = 'perchd'", "sql_option"),
+        ("npf.package_type = 'gwf-npf'", "npf.package_type = 'gwf-nfp'", "sql_component"),
+        ("IN ('gwf-rcha', 'gwf-evta')", "IN ('gwf-rcha', 'gwf-evtx')", "sql_component"),
+    ],
+)
+def test_validate_constraints_catches_unknown_names(
+    logical_spec: LogicalSpec, file_specs: Mf6FileSpecs, old: str, new: str, check: str
+) -> None:
+    sql = load_constraints_sql()
+    assert old in sql
+    issues = validate_constraints(
+        sql.replace(old, new), logical=logical_spec, file_specs=file_specs
+    )
+    assert [i.check for i in issues] == [check]

@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import re
 import sqlite3
 import string
+from collections.abc import Iterable
 from dataclasses import dataclass
 from os import PathLike
 from pathlib import Path
@@ -41,6 +43,15 @@ _APT_FLOW_MAP: dict[str, str] = {
 }
 
 _FORMATTER = string.Formatter()
+
+_SQL_COMMENT = re.compile(r"--[^\n]*")
+_SQL_STRING = re.compile(r"'([^']*)'")
+_COMPONENT_LITERALS = re.compile(
+    r"\b(?:\w+_type|component)\s*(?:=|!=|(?:NOT\s+)?IN)\s*(\([^()]*\)|'[^']*')", re.IGNORECASE
+)
+_OPTION_LITERALS = re.compile(
+    r"\boption\s*(?:=|!=|(?:NOT\s+)?IN)\s*(\([^()]*\)|'[^']*')", re.IGNORECASE
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -129,11 +140,11 @@ def load_constraints_sql(path: str | PathLike[str] | None = None) -> str:
     return target.read_text(encoding="utf-8")
 
 
-def build_static_catalog(
+def build_component_catalog(
     logical: LogicalSpec,
-    file_specs: Mf6FileSpecs,
+    component_names: Iterable[str],
 ) -> dict[str, tuple[tuple[object, ...], ...]]:
-    """Derive static catalog rows from logical and file-format specs."""
+    """Derive the static catalog rows that need only the logical spec and component names."""
     model_rows: list[tuple[object, ...]] = []
     model_dis_rows: list[tuple[object, ...]] = []
     for mtype, mspec in sorted(logical.simulation.models.items()):
@@ -155,39 +166,42 @@ def build_static_catalog(
             bound_dim = impl.bound or ""
             role_impl_rows.append((rname, comp_name, rspec.key_kind, gate, source_kind, bound_dim))
 
-    obs_form_rows: list[tuple[object, ...]] = []
     exchange_rows: list[tuple[object, ...]] = []
     apt_rows: list[tuple[object, ...]] = []
-
     known_models = set(logical.simulation.models)
-    for cname, comp in sorted(file_specs.components.items()):
-        if comp.observations:
-            for obstype, ofield in sorted(comp.observations.items()):
-                for id_kind, id2_kind, needs_bn in sorted(_extract_obs_forms(ofield)):
-                    obs_form_rows.append((cname, obstype, id_kind, id2_kind, int(needs_bn)))
-
-        if isinstance(comp, files.Package) and comp.subtype == "exchange":
-            suffix = cname.removeprefix("exg-")
-            if len(suffix) == 6:
-                m1 = f"{suffix[:3]}-nam"
-                m2 = f"{suffix[3:]}-nam"
-                if m1 in known_models and m2 in known_models:
-                    exchange_rows.append((cname, m1, m2))
-
-        if "-" in cname:
-            prefix, pkg_suffix = cname.split("-", 1)
-            if prefix in ("gwt", "gwe") and pkg_suffix in _APT_FLOW_MAP:
-                flow_type = _APT_FLOW_MAP[pkg_suffix]
-                if flow_type in file_specs.components:
-                    apt_rows.append((cname, flow_type))
+    names = set(component_names)
+    for cname in sorted(names):
+        prefix, _, suffix = cname.partition("-")
+        if prefix == "exg" and len(suffix) == 6:
+            m1, m2 = f"{suffix[:3]}-nam", f"{suffix[3:]}-nam"
+            if m1 in known_models and m2 in known_models:
+                exchange_rows.append((cname, m1, m2))
+        elif prefix in ("gwt", "gwe") and _APT_FLOW_MAP.get(suffix) in names:
+            apt_rows.append((cname, _APT_FLOW_MAP[suffix]))
 
     return {
         "model_spec": tuple(model_rows),
         "model_dis_type": tuple(model_dis_rows),
         "exchange_spec": tuple(exchange_rows),
         "role_impl": tuple(role_impl_rows),
-        "obs_form": tuple(obs_form_rows),
         "apt_component": tuple(apt_rows),
+    }
+
+
+def build_static_catalog(
+    logical: LogicalSpec,
+    file_specs: Mf6FileSpecs,
+) -> dict[str, tuple[tuple[object, ...], ...]]:
+    """Derive static catalog rows from logical and file-format specs."""
+    obs_form_rows = [
+        (cname, obstype, id_kind, id2_kind, int(needs_bn))
+        for cname, comp in sorted(file_specs.components.items())
+        for obstype, ofield in sorted((comp.observations or {}).items())
+        for id_kind, id2_kind, needs_bn in sorted(_extract_obs_forms(ofield))
+    ]
+    return {
+        **build_component_catalog(logical, file_specs.components),
+        "obs_form": tuple(obs_form_rows),
     }
 
 
@@ -239,6 +253,34 @@ def create_constraint_db(
     return conn
 
 
+def _validate_sql_names(sql: str, file_specs: Mf6FileSpecs) -> list[ValidationIssue]:
+    """Check that component and option names compared in the SQL exist in the file specs."""
+    options = {
+        name
+        for component in file_specs.components.values()
+        if (block := (component.blocks or {}).get("options")) is not None
+        for name in block.get_fields(recurse=True)
+    }
+    code = _SQL_COMMENT.sub("", sql)
+    issues: list[ValidationIssue] = []
+    for kind, pattern, known in (
+        ("component", _COMPONENT_LITERALS, set(file_specs.components)),
+        ("option", _OPTION_LITERALS, options),
+    ):
+        used = {
+            name for expr in pattern.findall(code) for name in _SQL_STRING.findall(expr) if name
+        }
+        for name in sorted(used - known):
+            issues.append(
+                ValidationIssue(
+                    check=f"sql_{kind}",
+                    subject=name,
+                    message=f"constraints.sql names {kind} {name!r}, which no file spec defines",
+                )
+            )
+    return issues
+
+
 def validate_constraints(
     sql: str | None = None,
     *,
@@ -258,6 +300,7 @@ def validate_constraints(
         if (logical is None) != (file_specs is None):
             raise ValueError("logical and file_specs must be provided together")
         if logical is not None and file_specs is not None:
+            issues.extend(_validate_sql_names(ddl, file_specs))
             try:
                 seed_static_catalog(conn, build_static_catalog(logical, file_specs))
             except sqlite3.Error as exc:
