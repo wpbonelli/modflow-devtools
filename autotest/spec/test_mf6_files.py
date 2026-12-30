@@ -77,12 +77,20 @@ def test_schema_json_up_to_date() -> None:
     assert on_disk == component_json_schema()
 
 
-def test_spec_import_is_decoupled_and_warning_free() -> None:
+def test_spec_import_emits_only_its_own_warning() -> None:
     import subprocess
     import sys
 
     proc = subprocess.run(
-        [sys.executable, "-W", "error", "-c", "import modflow_devtools.spec"],
+        [
+            sys.executable,
+            "-W",
+            "error",
+            "-W",
+            "ignore:The modflow_devtools.spec API is experimental:FutureWarning",
+            "-c",
+            "import modflow_devtools.spec",
+        ],
         capture_output=True,
         text=True,
         check=False,

@@ -4,6 +4,13 @@ This document describes the MODFLOW 6 specification in `modflow_devtools.spec`. 
 
 It replaces the definition (DFN) file format described in the [MODFLOW 6 input specification language](https://modflow6.readthedocs.io/en/latest/_dev/dfn.html) guide. A DFN file lists the input variables of one component as flat attribute sets. The input-file format here keeps that per-component scope but nests blocks, records, unions, and lists, and the logical specification and runtime memory format hold what DFN files leave implicit or do not cover.
 
+The `modflow_devtools.spec` module is experimental and may change without notice until version 2.x. To suppress the warning it emits on import:
+
+```python
+import warnings
+warnings.filterwarnings("ignore", message=".*modflow_devtools.spec.*experimental.*")
+```
+
 - [Overview](#overview)
   - [Architecture](#architecture)
   - [Package layout and consumers](#package-layout-and-consumers)

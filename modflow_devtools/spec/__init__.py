@@ -1,5 +1,7 @@
 """MODFLOW 6 specification (logical model, constraints, and format IDLs)."""
 
+import warnings
+
 from modflow_devtools.spec._common import CURRENT_SPEC_VERSION, ValidationIssue
 from modflow_devtools.spec.formats import (
     Mf6FileSpecs,
@@ -29,6 +31,17 @@ from modflow_devtools.spec.registry import (
     LocalSpecRegistry,
     RemoteSpecRegistry,
     SpecRegistry,
+)
+
+# Experimental API warning
+warnings.warn(
+    "The modflow_devtools.spec API is experimental and may change or be "
+    "removed in future versions without following normal deprecation procedures. "
+    "Use at your own risk. To suppress this warning, use:\n"
+    "  warnings.filterwarnings('ignore', "
+    "message='.*modflow_devtools.spec.*experimental.*')",
+    FutureWarning,
+    stacklevel=2,
 )
 
 __all__ = [
