@@ -186,8 +186,8 @@ def test_packaged_constraints_validate_cleanly_against_corpus(
     check_constraints_strict(logical=logical_spec, file_specs=file_specs)
 
     catalog = build_static_catalog(logical_spec, file_specs)
-    assert len(catalog["model_type_spec"]) == 6
-    assert len(catalog["exchange_type_spec"]) == 8
+    assert len(catalog["model_spec"]) == 6
+    assert len(catalog["exchange_spec"]) == 8
     assert len(catalog["apt_component"]) == 8
     assert len(catalog["obs_form"]) > 300
     assert len(catalog["role_impl"]) == 53

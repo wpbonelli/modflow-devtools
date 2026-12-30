@@ -24,6 +24,8 @@ from pydantic import (
     Field as PydanticField,
 )
 
+from modflow_devtools.spec._common import to_toml_safe
+
 if TYPE_CHECKING:
     from modflow_devtools.spec.formats.mf6_files.schema import Mf6FileSpecs
 
@@ -34,24 +36,8 @@ _DIM_RE = re.compile(r"^[A-Za-z_]\w*$")
 _OVERWRITTEN_HOOKS = frozenset({"fc", "cq"})
 
 Hook = Literal["ar", "mc", "rp", "ad", "fc", "ca", "cq"]
-MemDtype = Literal["integer", "double", "string", "logical"]
+Dtype = Literal["integer", "double", "string", "logical"]
 DimScope = Literal["component", "model", "simulation"]
-
-
-def _to_toml_safe(value: Any) -> Any:
-    if isinstance(value, tuple):
-        return [_to_toml_safe(v) for v in value]
-    if isinstance(value, list):
-        return [_to_toml_safe(v) for v in value]
-    if isinstance(value, dict):
-        scalars = {
-            k: _to_toml_safe(v) for k, v in value.items() if not isinstance(v, (dict, list, tuple))
-        }
-        composites = {
-            k: _to_toml_safe(v) for k, v in value.items() if isinstance(v, (dict, list, tuple))
-        }
-        return {**scalars, **composites}
-    return value
 
 
 class RuntimeDim(BaseModel):
@@ -63,12 +49,11 @@ class RuntimeDim(BaseModel):
     scope: DimScope = "component"
 
 
-class MemoryVariableBase(BaseModel):
+class VariableBase(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     set_in: Hook | list[Hook] | None = None
-    readonly: bool = False
-    settable: bool | None = None
+    settable: bool = False
     logical_source: str | list[str] | None = None
     file_source: str | list[str] | None = None
     encoding_flags: list[str] | None = None
@@ -110,24 +95,22 @@ class MemoryVariableBase(BaseModel):
         return v
 
     @model_validator(mode="after")
-    def _check_mutability_invariants(self) -> MemoryVariableBase:
+    def _check_mutability_invariants(self) -> VariableBase:
         hooks = {self.set_in} if isinstance(self.set_in, str) else set(self.set_in or [])
         overwritten = hooks & _OVERWRITTEN_HOOKS
-        if overwritten and not self.readonly:
+        if overwritten and self.settable:
             raise ValueError(
                 f"Variables with hook {sorted(overwritten)!r} are overwritten every "
-                "formulate/calculate-flows step and must have readonly=True"
+                "formulate/calculate-flows step and cannot have settable=True"
             )
-        if self.readonly and self.settable is True:
-            raise ValueError("A readonly memory variable cannot have settable=True")
         return self
 
 
-class MemoryScalar(MemoryVariableBase):
-    type: MemDtype
+class Scalar(VariableBase):
+    type: Dtype
 
     @property
-    def dtype(self) -> MemDtype:
+    def dtype(self) -> Dtype:
         return self.type
 
     @model_serializer(mode="wrap")
@@ -138,9 +121,9 @@ class MemoryScalar(MemoryVariableBase):
         return data
 
 
-class MemoryArray(MemoryVariableBase):
+class Array(VariableBase):
     type: Literal["array"] = PydanticField(default="array", frozen=True)
-    dtype: MemDtype
+    dtype: Dtype
     shape: list[str] = PydanticField(default_factory=list)
 
     @field_validator("shape")
@@ -149,7 +132,7 @@ class MemoryArray(MemoryVariableBase):
         for elem in v:
             if not _DIM_RE.fullmatch(elem):
                 raise ValueError(
-                    f"MemoryArray shape element {elem!r} must be a plain dimension identifier"
+                    f"Array shape element {elem!r} must be a plain dimension identifier"
                 )
         return v
 
@@ -161,19 +144,19 @@ class MemoryArray(MemoryVariableBase):
         return data
 
 
-MemoryVariable = Annotated[
-    MemoryScalar | MemoryArray,
+Variable = Annotated[
+    Scalar | Array,
     PydanticField(discriminator="type"),
 ]
 
 
-class MemoryComponentSpec(BaseModel):
+class Component(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     schema_version: str | None = CURRENT_MEMORY_SPEC_VERSION
     component: str
     runtime_dims: dict[str, RuntimeDim] | None = None
-    variables: dict[str, MemoryVariable] = PydanticField(default_factory=dict)
+    variables: dict[str, Variable] = PydanticField(default_factory=dict)
 
     @field_validator("component")
     @classmethod
@@ -194,7 +177,7 @@ class MemoryComponentSpec(BaseModel):
 
     @field_validator("variables")
     @classmethod
-    def _check_variable_names(cls, v: dict[str, MemoryVariable]) -> dict[str, MemoryVariable]:
+    def _check_variable_names(cls, v: dict[str, Variable]) -> dict[str, Variable]:
         for var_name in v:
             if not _IDENT_RE.fullmatch(var_name):
                 raise ValueError(f"Memory variable name {var_name!r} must be an identifier")
@@ -213,13 +196,13 @@ class MemoryComponentSpec(BaseModel):
             "component": data.pop("component"),
             **data,
         }
-        return tomli_w.dumps(_to_toml_safe(ordered))
+        return tomli_w.dumps(to_toml_safe(ordered))
 
 
 class Mf6MemorySpecs(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    components: dict[str, MemoryComponentSpec] = PydanticField(default_factory=dict)
+    components: dict[str, Component] = PydanticField(default_factory=dict)
 
     @computed_field  # type: ignore[prop-decorator]
     @property
@@ -273,11 +256,11 @@ class Mf6MemorySpecs(BaseModel):
         )
         return input_dims | self.runtime_dims_for(component_name, file_specs)
 
-    def settable_variables(self, component_name: str) -> dict[str, MemoryVariable]:
+    def settable_variables(self, component_name: str) -> dict[str, Variable]:
         spec = self.components.get(component_name)
         if spec is None:
             return {}
-        return {k: v for k, v in spec.variables.items() if v.settable is True}
+        return {k: v for k, v in spec.variables.items() if v.settable}
 
     def encoded_variables(self, component_name: str) -> dict[str, list[str]]:
         spec = self.components.get(component_name)
@@ -315,4 +298,14 @@ class Mf6MemorySpecs(BaseModel):
 
 
 def component_json_schema() -> dict[str, Any]:
-    return TypeAdapter(MemoryComponentSpec).json_schema()
+    schema = TypeAdapter(Component).json_schema()
+    return {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "$id": (
+            "https://raw.githubusercontent.com/MODFLOW-ORG/modflow-devtools/main/"
+            "modflow_devtools/spec/formats/mf6_memory/schema.json"
+        ),
+        "title": "MODFLOW 6 runtime memory IDL",
+        "description": "Per-component Memory Manager / BMI schema for MODFLOW 6.",
+        **schema,
+    }

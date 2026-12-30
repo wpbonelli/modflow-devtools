@@ -32,6 +32,8 @@ from pydantic import (
 )
 from pydantic.json_schema import SkipJsonSchema
 
+from modflow_devtools.spec._common import to_toml_safe
+
 CURRENT_FILE_SPEC_VERSION = "0.1.0"
 
 _IDENT_RE = re.compile(r"^[A-Za-z_]\w*$")
@@ -1377,7 +1379,7 @@ def _validate_local_fks(component: ComponentBase, spec: Mf6FileSpecs) -> None:
         _walk(cast("Mapping[str, InputField]", component.observations), record=True)
 
 
-def _iter_files_with_context(
+def iter_files_with_context(
     fields: Mapping[str, InputField],
     *,
     record_siblings: Mapping[str, InputField] | None = None,
@@ -1388,20 +1390,20 @@ def _iter_files_with_context(
                 yield field, fields, record_siblings or {}
             case Record():
                 merged = {**(record_siblings or {}), **field.fields}
-                yield from _iter_files_with_context(field.fields, record_siblings=merged)
+                yield from iter_files_with_context(field.fields, record_siblings=merged)
             case Union():
-                yield from _iter_files_with_context(field.arms, record_siblings=record_siblings)
+                yield from iter_files_with_context(field.arms, record_siblings=record_siblings)
             case List():
                 item = field.item
                 if isinstance(item, Record):
-                    yield from _iter_files_with_context(item.fields, record_siblings=item.fields)
+                    yield from iter_files_with_context(item.fields, record_siblings=item.fields)
                 else:
-                    yield from _iter_files_with_context(item.arms, record_siblings=None)
+                    yield from iter_files_with_context(item.arms, record_siblings=None)
 
 
 def _validate_file_links(component: ComponentBase, spec: Mf6FileSpecs) -> None:
     for block in (component.blocks or {}).values():
-        for file_field, direct_siblings, record_siblings in _iter_files_with_context(block.fields):
+        for file_field, direct_siblings, record_siblings in iter_files_with_context(block.fields):
             if (
                 file_field.component is None
                 and file_field.component_ftype is None
@@ -1502,10 +1504,10 @@ def _validate_cellid_fields(component: ComponentBase, spec: Mf6FileSpecs) -> Non
         _check_item(obs_field)
 
 
-def _iter_subfields(field: InputField) -> Iterator[InputField]:
+def iter_subfields(field: InputField) -> Iterator[InputField]:
     yield field
     for child in getattr(field, "children", {}).values():
-        yield from _iter_subfields(child)
+        yield from iter_subfields(child)
 
 
 def _validate_when_fields(component: ComponentBase) -> None:
@@ -1513,7 +1515,7 @@ def _validate_when_fields(component: ComponentBase) -> None:
     keywords = {n for n, f in (options.fields if options else {}).items() if isinstance(f, Keyword)}
     fields = [f for block in (component.blocks or {}).values() for f in block.fields.values()]
     for field in [*fields, *(component.observations or {}).values()]:
-        for f in _iter_subfields(field):
+        for f in iter_subfields(field):
             if f.when is not None and f.when not in keywords:
                 raise ValueError(
                     f"{component.name}: {f.name!r}: when={f.when!r} names no local keyword option"
@@ -1531,7 +1533,7 @@ def _validate_observations(component: ComponentBase) -> None:
         where = f"{component.name}: Observation {obstype!r}"
         if obstype != obstype.lower():
             raise ValueError(f"{where}: name must be lower case")
-        tagged = [f.name for f in _iter_subfields(field) if f.tagged]
+        tagged = [f.name for f in iter_subfields(field) if f.tagged]
         if tagged:
             raise ValueError(f"{where}: {tagged} must be untagged")
         if any(n not in (1, 2) for n in _obs_columns(field)):
@@ -1613,22 +1615,6 @@ def _inject_names(comp_data: dict[str, Any]) -> None:
             if isinstance(header_field, dict):
                 _inject_field_names(header_field.get("fields") or {})
                 _inject_field_names(header_field.get("arms") or {})
-
-
-def _to_toml_safe(value: Any) -> Any:
-    if isinstance(value, tuple):
-        return [_to_toml_safe(v) for v in value]
-    if isinstance(value, list):
-        return [_to_toml_safe(v) for v in value]
-    if isinstance(value, dict):
-        scalars = {
-            k: _to_toml_safe(v) for k, v in value.items() if not isinstance(v, (dict, list, tuple))
-        }
-        composites = {
-            k: _to_toml_safe(v) for k, v in value.items() if isinstance(v, (dict, list, tuple))
-        }
-        return {**scalars, **composites}
-    return value
 
 
 class Mf6FileSpecs(BaseModel):
@@ -1745,7 +1731,7 @@ class Mf6FileSpecs(BaseModel):
             raw["schema_version"] = comp.schema_version or self.schema_version
             out_path = out_dir / f"{name}.toml"
             with out_path.open("wb") as f:
-                tomli_w.dump(_to_toml_safe(raw), f)
+                tomli_w.dump(to_toml_safe(raw), f)
             written.append(out_path)
         return written
 

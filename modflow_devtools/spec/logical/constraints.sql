@@ -1,6 +1,6 @@
 -- MODFLOW 6 relational constraints (SQLite STRICT tables and views).
 --
--- Static catalog tables (`model_type_spec`, `model_dis_type`, `exchange_type_spec`,
+-- Static catalog tables (`model_spec`, `model_dis_type`, `exchange_spec`,
 -- `role_impl`, `obs_form`, `apt_component`) are seeded from `logical/` and
 -- `formats/mf6_files/` by `modflow_devtools.spec.logical.constraints`.
 -- Each violation view (`err_*` or `warn_*`) is paired directly with its
@@ -30,7 +30,7 @@ CREATE TABLE rule_meta (
 ) STRICT;
 
 -- Model component metadata from simulation.toml: required solution type and dependent variable.
-CREATE TABLE model_type_spec (
+CREATE TABLE model_spec (
     model_type         TEXT COLLATE NOCASE NOT NULL PRIMARY KEY,
     solution_type      TEXT COLLATE NOCASE NOT NULL,
     dependent_variable TEXT COLLATE NOCASE NOT NULL
@@ -44,7 +44,7 @@ CREATE TABLE model_dis_type (
 ) STRICT;
 
 -- Expected endpoint model types (`model1_type`, `model2_type`) for each exchange component type.
-CREATE TABLE exchange_type_spec (
+CREATE TABLE exchange_spec (
     exchange_type TEXT COLLATE NOCASE NOT NULL PRIMARY KEY,
     model1_type   TEXT COLLATE NOCASE NOT NULL,
     model2_type   TEXT COLLATE NOCASE NOT NULL
@@ -451,7 +451,7 @@ SELECT DISTINCT
     spec.model1_type AS expected
 FROM exchange AS e
 JOIN model AS md ON md.name = e.model1
-JOIN exchange_type_spec AS spec ON spec.exchange_type = e.exchange_type
+JOIN exchange_spec AS spec ON spec.exchange_type = e.exchange_type
 WHERE md.model_type != spec.model1_type
 UNION
 SELECT DISTINCT
@@ -462,7 +462,7 @@ SELECT DISTINCT
     spec.model2_type AS expected
 FROM exchange AS e
 JOIN model AS md ON md.name = e.model2
-JOIN exchange_type_spec AS spec ON spec.exchange_type = e.exchange_type
+JOIN exchange_spec AS spec ON spec.exchange_type = e.exchange_type
 WHERE md.model_type != spec.model2_type;
 
 INSERT INTO rule_meta (name, severity, kind, message) VALUES (
@@ -507,7 +507,7 @@ SELECT DISTINCT
 FROM solution_model AS sm
 JOIN solution AS s ON s.id = sm.solution
 JOIN model AS md ON md.name = sm.model
-JOIN model_type_spec AS spec ON spec.model_type = md.model_type
+JOIN model_spec AS spec ON spec.model_type = md.model_type
 WHERE spec.solution_type != ''
   AND s.solution_type != spec.solution_type;
 
@@ -1195,7 +1195,7 @@ INSERT INTO rule_meta (name, severity, kind, message) VALUES (
 CREATE VIEW err_model_missing_dis AS
 SELECT DISTINCT md.name AS m, md.model_type AS mtype
 FROM model AS md
-JOIN model_type_spec AS spec ON spec.model_type = md.model_type
+JOIN model_spec AS spec ON spec.model_type = md.model_type
 WHERE NOT EXISTS (
     SELECT 1 FROM model_has_dis AS d WHERE d.m = md.name
 );

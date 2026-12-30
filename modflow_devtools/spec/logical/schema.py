@@ -11,13 +11,7 @@ import tomli
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, model_validator
 
 if TYPE_CHECKING:
-    from modflow_devtools.dfns.schema import Component as LegacyComponent
-    from modflow_devtools.dfns.schema import Dfns
-    from modflow_devtools.spec.formats.mf6_files.schema import Component as FileComponent
-    from modflow_devtools.spec.formats.mf6_files.schema import Mf6FileSpecs
-
-    AnyComponent = LegacyComponent | FileComponent
-    AnyFileSpecs = Dfns | Mf6FileSpecs
+    from modflow_devtools.spec.formats.mf6_files.schema import Component
 
 CURRENT_LOGICAL_VERSION = "0.1.0"
 
@@ -87,7 +81,7 @@ class Model(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     dependent_variable: str | None = None
-    solution: Literal["sln-ims", "sln-ems"] | None = None
+    solution: str | None = None
     discretizations: list[str] = Field(default_factory=list)
 
 
@@ -254,23 +248,7 @@ class Options(BaseModel):
         return spec
 
 
-class LogicalComponent(BaseModel):
-    model_config = ConfigDict(frozen=True, extra="forbid")
-
-    name: str
-    entity: str
-    variant_of: str | None = None
-    logical_options: list[str] = Field(default_factory=list)
-    layout_options: list[str] = Field(default_factory=list)
-    directive_options: list[str] = Field(default_factory=list)
-    mixed_options: list[str] = Field(default_factory=list)
-    schema_options: list[str] = Field(default_factory=list)
-    binding_options: list[str] = Field(default_factory=list)
-    roles: dict[str, RoleImplementation] = Field(default_factory=dict)
-    data_blocks: list[str] = Field(default_factory=list)
-
-
-def infer_entity(component: AnyComponent) -> str:
+def infer_entity(component: Component) -> str:
     if component.type == "simulation":
         return "simulation"
     if component.type == "model":
@@ -281,7 +259,7 @@ def infer_entity(component: AnyComponent) -> str:
         return "spc"
     if component.name in ("utl-laktab", "utl-sfrtab"):
         return "table"
-    subtype = getattr(component, "subtype", None)
+    subtype = component.subtype
     if subtype == "exchange":
         return "exchange"
     if subtype == "solution":
@@ -358,56 +336,6 @@ class LogicalSpec(BaseModel):
             if vspec.base == base:
                 family.add(vname)
         return family
-
-    def resolve_component(self, component: AnyComponent) -> LogicalComponent:
-        entity = infer_entity(component)
-        variant_of = self.base_component(component.name)
-
-        logical_opts: list[str] = []
-        layout_opts: list[str] = []
-        directive_opts: list[str] = []
-        mixed_opts: list[str] = []
-        schema_opts: list[str] = []
-        binding_opts: list[str] = []
-
-        blocks = component.blocks or {}
-        options_block = blocks.get("options")
-        if options_block is not None:
-            for opt_name in options_block.fields:
-                spec = self.classify_option(component.name, opt_name)
-                match spec.label:
-                    case "logical":
-                        logical_opts.append(opt_name)
-                    case "layout":
-                        layout_opts.append(opt_name)
-                    case "directive":
-                        directive_opts.append(opt_name)
-                    case "mixed":
-                        mixed_opts.append(opt_name)
-                if "schema" in spec.attributes:
-                    schema_opts.append(opt_name)
-                if "binding" in spec.attributes:
-                    binding_opts.append(opt_name)
-
-        data_blocks = [bname for bname in blocks if bname != "options"]
-        return LogicalComponent(
-            name=component.name,
-            entity=entity,
-            variant_of=variant_of,
-            logical_options=logical_opts,
-            layout_options=layout_opts,
-            directive_options=directive_opts,
-            mixed_options=mixed_opts,
-            schema_options=schema_opts,
-            binding_options=binding_opts,
-            roles=self.roles.roles_for(component.name),
-            data_blocks=data_blocks,
-        )
-
-    def resolve(self, dfns: AnyFileSpecs) -> dict[str, LogicalComponent]:
-        return {
-            name: self.resolve_component(comp) for name, comp in sorted(dfns.components.items())
-        }
 
     @classmethod
     def load(cls, path: str | PathLike[str] | None = None) -> LogicalSpec:

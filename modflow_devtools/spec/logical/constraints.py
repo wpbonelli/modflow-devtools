@@ -9,8 +9,8 @@ from os import PathLike
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
+from modflow_devtools.spec._common import ValidationIssue, raise_on_issues
 from modflow_devtools.spec.formats.mf6_files import schema as files
-from modflow_devtools.spec.logical.validate import ValidationIssue
 
 if TYPE_CHECKING:
     from modflow_devtools.spec.formats.mf6_files.schema import Mf6FileSpecs
@@ -21,9 +21,9 @@ Severity = Literal["error", "warning"]
 DEFAULT_CONSTRAINTS_PATH = Path(__file__).parent / "constraints.sql"
 
 STATIC_CATALOG_TABLES: tuple[str, ...] = (
-    "model_type_spec",
+    "model_spec",
     "model_dis_type",
-    "exchange_type_spec",
+    "exchange_spec",
     "role_impl",
     "obs_form",
     "apt_component",
@@ -131,13 +131,13 @@ def load_constraints_sql(path: str | PathLike[str] | None = None) -> str:
 
 def build_static_catalog(
     logical: LogicalSpec,
-    file_specs: Mf6FileSpecs | None = None,
+    file_specs: Mf6FileSpecs,
 ) -> dict[str, tuple[tuple[object, ...], ...]]:
     """Derive static catalog rows from logical and file-format specs."""
-    model_type_rows: list[tuple[object, ...]] = []
+    model_rows: list[tuple[object, ...]] = []
     model_dis_rows: list[tuple[object, ...]] = []
     for mtype, mspec in sorted(logical.simulation.models.items()):
-        model_type_rows.append((mtype, mspec.solution or "", mspec.dependent_variable or ""))
+        model_rows.append((mtype, mspec.solution or "", mspec.dependent_variable or ""))
         for dis_type in sorted(mspec.discretizations):
             model_dis_rows.append((mtype, dis_type))
 
@@ -156,56 +156,35 @@ def build_static_catalog(
             role_impl_rows.append((rname, comp_name, rspec.key_kind, gate, source_kind, bound_dim))
 
     obs_form_rows: list[tuple[object, ...]] = []
-    exchange_type_rows: list[tuple[object, ...]] = []
+    exchange_rows: list[tuple[object, ...]] = []
     apt_rows: list[tuple[object, ...]] = []
 
-    if file_specs is not None:
-        known_models = set(logical.simulation.models)
-        for cname, comp in sorted(file_specs.components.items()):
-            if comp.observations:
-                for obstype, ofield in sorted(comp.observations.items()):
-                    for id_kind, id2_kind, needs_bn in sorted(_extract_obs_forms(ofield)):
-                        obs_form_rows.append((cname, obstype, id_kind, id2_kind, int(needs_bn)))
+    known_models = set(logical.simulation.models)
+    for cname, comp in sorted(file_specs.components.items()):
+        if comp.observations:
+            for obstype, ofield in sorted(comp.observations.items()):
+                for id_kind, id2_kind, needs_bn in sorted(_extract_obs_forms(ofield)):
+                    obs_form_rows.append((cname, obstype, id_kind, id2_kind, int(needs_bn)))
 
-            if isinstance(comp, files.Package) and comp.subtype == "exchange":
-                suffix = cname.removeprefix("exg-")
-                if len(suffix) == 6:
-                    m1 = f"{suffix[:3]}-nam"
-                    m2 = f"{suffix[3:]}-nam"
-                    if m1 in known_models and m2 in known_models:
-                        exchange_type_rows.append((cname, m1, m2))
+        if isinstance(comp, files.Package) and comp.subtype == "exchange":
+            suffix = cname.removeprefix("exg-")
+            if len(suffix) == 6:
+                m1 = f"{suffix[:3]}-nam"
+                m2 = f"{suffix[3:]}-nam"
+                if m1 in known_models and m2 in known_models:
+                    exchange_rows.append((cname, m1, m2))
 
-            if "-" in cname:
-                prefix, pkg_suffix = cname.split("-", 1)
-                if prefix in ("gwt", "gwe") and pkg_suffix in _APT_FLOW_MAP:
-                    flow_type = _APT_FLOW_MAP[pkg_suffix]
-                    if flow_type in file_specs.components:
-                        apt_rows.append((cname, flow_type))
-    else:
-        for m1, m2 in [
-            ("chf", "gwf"),
-            ("gwe", "gwe"),
-            ("gwf", "gwe"),
-            ("gwf", "gwf"),
-            ("gwf", "gwt"),
-            ("gwf", "prt"),
-            ("gwt", "gwt"),
-            ("olf", "gwf"),
-        ]:
-            m1_nam, m2_nam = f"{m1}-nam", f"{m2}-nam"
-            if m1_nam in logical.simulation.models and m2_nam in logical.simulation.models:
-                exchange_type_rows.append((f"exg-{m1}{m2}", m1_nam, m2_nam))
-        for prefix in ("gwt", "gwe"):
-            for suffix, flow_type in sorted(_APT_FLOW_MAP.items()):
-                if (prefix == "gwt" and suffix.endswith("t")) or (
-                    prefix == "gwe" and suffix.endswith("e")
-                ):
-                    apt_rows.append((f"{prefix}-{suffix}", flow_type))
+        if "-" in cname:
+            prefix, pkg_suffix = cname.split("-", 1)
+            if prefix in ("gwt", "gwe") and pkg_suffix in _APT_FLOW_MAP:
+                flow_type = _APT_FLOW_MAP[pkg_suffix]
+                if flow_type in file_specs.components:
+                    apt_rows.append((cname, flow_type))
 
     return {
-        "model_type_spec": tuple(model_type_rows),
+        "model_spec": tuple(model_rows),
         "model_dis_type": tuple(model_dis_rows),
-        "exchange_type_spec": tuple(exchange_type_rows),
+        "exchange_spec": tuple(exchange_rows),
         "role_impl": tuple(role_impl_rows),
         "obs_form": tuple(obs_form_rows),
         "apt_component": tuple(apt_rows),
@@ -229,7 +208,7 @@ def seed_static_catalog(
 
 def export_constraints_sql(
     logical: LogicalSpec,
-    file_specs: Mf6FileSpecs | None = None,
+    file_specs: Mf6FileSpecs,
     *,
     sql: str | None = None,
 ) -> str:
@@ -248,7 +227,7 @@ def export_constraints_sql(
 
 def create_constraint_db(
     logical: LogicalSpec,
-    file_specs: Mf6FileSpecs | None = None,
+    file_specs: Mf6FileSpecs,
     *,
     sql: str | None = None,
     database: str = ":memory:",
@@ -276,7 +255,9 @@ def validate_constraints(
         except sqlite3.Error as exc:
             return [ValidationIssue(check="sql_exec", subject="constraints.sql", message=str(exc))]
 
-        if logical is not None:
+        if (logical is None) != (file_specs is None):
+            raise ValueError("logical and file_specs must be provided together")
+        if logical is not None and file_specs is not None:
             try:
                 seed_static_catalog(conn, build_static_catalog(logical, file_specs))
             except sqlite3.Error as exc:
@@ -381,11 +362,7 @@ def check_constraints_strict(
     file_specs: Mf6FileSpecs | None = None,
 ) -> None:
     issues = validate_constraints(sql, logical=logical, file_specs=file_specs)
-    if issues:
-        lines = [f"- [{i.check}] {i.subject}: {i.message}" for i in issues]
-        raise ValueError(
-            f"Constraint validation failed ({len(issues)} issues):\n" + "\n".join(lines)
-        )
+    raise_on_issues("Constraint validation", issues)
 
 
 def evaluate_constraints(conn: sqlite3.Connection) -> list[RuleViolation]:

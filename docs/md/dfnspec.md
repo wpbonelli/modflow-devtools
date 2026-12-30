@@ -112,7 +112,7 @@ Each entry in `[variants.<component>]` maps an alternate input-encoding componen
 - `base`: `string`. Canonical list-based component sharing the same logical fields (e.g., `"gwf-rch"` for `gwf-rcha`, `"gwf-wel"` for `gwf-welg`, `"utl-spc"` for `utl-spca`).
 - `option`: `string`. Layout option selecting the alternate encoding (`"readasarrays"` or `"readarraygrid"`).
 
-Calling `logical.resolve(file_specs)` produces a `LogicalComponent` for every component in `file_specs`, mapping each to its entity, base variant (if any), roles, and partitioned option lists (`logical_options`, `layout_options`, `directive_options`, `mixed_options`).
+Consumers query logical metadata directly via `logical.option(component, option)`, `logical.base_component(component)`, `logical.variant_family(component)`, and `logical.roles.roles_for(component)`.
 
 ### Roles
 
@@ -170,7 +170,7 @@ Tools use `options.toml` to separate logical model data from layout/directive en
 
 `constraints.sql` defines two groups of base tables:
 
-- **Spec-derived static catalog tables** (seeded by `build_static_catalog(logical, file_specs)`): `model_type_spec`, `model_dis_type`, `exchange_type_spec`, `role_impl` (including `bound_dim`), `obs_form`, and `apt_component`.
+- **Spec-derived static catalog tables** (seeded by `build_static_catalog(logical, file_specs)`): `model_spec`, `model_dis_type`, `exchange_spec`, `role_impl` (including `bound_dim`), `obs_form`, and `apt_component`.
 - **Simulation instance tables** (populated by a simulation loader): `tdis_period`, `model`, `exchange`, `solution`, `solution_model`, `package`, `spc`, `pkg_option`, `pkg_dim`, `pkg_aux`, `pkg_boundname`, `role_key` (explicit PK IDs for `source_kind = 'path'` roles only; `source_kind = 'bound'` roles are range-checked against `pkg_dim`), `mvr_pkg`, `mvr_period`, `ssm_source`, `ssm_fileinput`, `spc_entry`, `hpc_partition`, `cxs_ref`, `cxs_section`, `obs_entry`, `model_grid_dim`, and `sfr_conn`.
 
 From these base tables, `constraints.sql` derives reusable graph views:
@@ -442,14 +442,14 @@ All cross-component foreign keys, role-based keys (`mover_provider`, `mover_rece
 
 ### Component memory specs
 
-Each component with runtime memory metadata is stored as a standalone `MemoryComponentSpec` file (`<component>.toml`) with attributes:
+Each component with runtime memory metadata is stored as a standalone `Component` file (`<component>.toml`) with attributes:
 
 - `schema_version`: `string` (`CURRENT_MEMORY_SPEC_VERSION`).
 - `component`: `string`. Name of the corresponding input-file component (e.g., `"gwf-npf"`).
 - `runtime_dims`: `{string: RuntimeDim}` (default `{}`). Dimensions established only at runtime.
-- `variables`: `{string: MemoryScalar | MemoryArray}` (default `{}`). Memory-managed variables keyed by lower-case variable name.
+- `variables`: `{string: Scalar | Array}` (default `{}`). Memory-managed variables keyed by lower-case variable name.
 
-`Mf6MemorySpecs` holds a collection of `MemoryComponentSpec` objects and provides helper queries for API consumers, including `runtime_dims_for(component, file_specs)`, `all_dims_for(component, file_specs)`, `settable_variables(component)`, and `encoded_variables(component)`. Its JSON Schema is shipped at `modflow_devtools/spec/formats/mf6_memory/schema.json`.
+`Mf6MemorySpecs` holds a collection of `Component` objects and provides helper queries for API consumers, including `runtime_dims_for(component, file_specs)`, `all_dims_for(component, file_specs)`, `settable_variables(component)`, and `encoded_variables(component)`. Its JSON Schema is shipped at `modflow_devtools/spec/formats/mf6_memory/schema.json`.
 
 ### Runtime dimensions
 
@@ -460,18 +460,17 @@ Each entry in `runtime_dims` declares a dimension established when MODFLOW 6 run
 
 ### Memory variable attributes
 
-A memory variable is either a `MemoryScalar` (`type` in `"integer" | "double" | "string" | "logical"`) or a `MemoryArray` (`type = "array"`, `dtype`, `shape`). Both share:
+A memory variable is either a `Scalar` (`type` in `"integer" | "double" | "string" | "logical"`) or an `Array` (`type = "array"`, `dtype`, `shape`). Both share:
 
 - `set_in`: `Hook | [Hook] | null` (default `null`). Framework hook(s) where MODFLOW 6 overwrites the variable:
   - `"ar"` (Allocate and Read): set once during initialization.
   - `"mc"` (Map Connections): set once during solution initialization.
   - `"rp"` (Read and Prepare): overwritten at the start of each stress period.
   - `"ad"` (Advance): overwritten at the start of each time step.
-  - `"fc"` (Formulate): assembled every solver iteration; must have `readonly = true`.
+  - `"fc"` (Formulate): assembled every solver iteration; cannot have `settable = true`.
   - `"ca"` (Calculate): updated during the linear solve.
-  - `"cq"` (Calculate Flows): computed after convergence; must have `readonly = true`.
-- `readonly`: `bool` (default `false`). Whether API writes are disallowed.
-- `settable`: `bool | null` (default `null`). Explicit API mutability distinction separating writable physical parameters (`settable = true`) from directives, layout flags, structural dimensions, and IDM staging arrays where `readonly = false` is otherwise ambiguous. A `readonly = true` variable cannot have `settable = true`.
+  - `"cq"` (Calculate Flows): computed after convergence; cannot have `settable = true`.
+- `settable`: `bool` (default `false`). Whether the variable is a writable physical or numerical parameter safe to modify via BMI/API (as opposed to read-only state, directives, layout flags, structural dimensions, or IDM staging buffers).
 - `logical_source`: `string | [string] | null` (default `null`). Logical attribute or list of logical columns that this variable represents (e.g., `["stage", "cond", "rbot"]` for `gwf-riv`'s `bound`, `"k22"` for `gwf-npf`'s `k22`).
 - `file_source`: `string | [string] | null` (default `null`). Input-file field(s) from which the variable is loaded, when loaded directly from input.
 - `encoding_flags`: `[string] | null` (default `null`). Active layout or mixed options from `logical/options.toml` that alter the units or interpretation of the stored memory values (for example, `["k22overk"]` on `gwf-npf` `k22`, `["storagecoefficient"]` on `gwf-sto` `ss`, `["length_conversion", "time_conversion"]` on `chf-dfw` `manningsn`).
@@ -488,7 +487,7 @@ A memory variable is either a `MemoryScalar` (`type` in `"integer" | "double" | 
 - Every memory array shape references a dimension visible in input-file `dims` or memory `runtime_dims`.
 - Every `file_source` names a real input-file field on the component.
 - Every `encoding_flags` entry exists on the component and has label `layout` or `mixed` in `logical/options.toml`.
-- Mutability invariants hold (`fc`/`cq` hooks require `readonly = true`; `readonly = true` forbids `settable = true`).
+- Mutability invariants hold (`fc`/`cq` hooks forbid `settable = true`, and variables backed by `directive` or `layout` options cannot be `settable = true`).
 
 ## NetCDF profile
 

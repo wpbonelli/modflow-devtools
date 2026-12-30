@@ -4,25 +4,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from modflow_devtools.spec.formats.mf6_files.schema import (
-    Array,
-    Component,
-    Double,
-    Integer,
-    List,
-    Mf6FileSpecs,
-    Record,
-    String,
-)
-from modflow_devtools.spec.formats.mf6_memory.schema import (
-    CURRENT_MEMORY_SPEC_VERSION,
-    MemoryArray,
-    MemoryComponentSpec,
-    MemoryScalar,
-    MemoryVariable,
-    Mf6MemorySpecs,
-    RuntimeDim,
-)
+from modflow_devtools.spec.formats.mf6_files import schema as files
+from modflow_devtools.spec.formats.mf6_memory import schema as memory
 
 if TYPE_CHECKING:
     from modflow_devtools.dfns.schema import Component as LegacyComponent
@@ -83,41 +66,29 @@ _FILE_ONLY_FIELDS = frozenset({"tab6", "tab6_filename"})
 _STAGING_VARS = frozenset({"cellid_pkgdata"})
 
 
-def _contains_field(node: Any, target: str) -> bool:
-    if getattr(node, "name", None) == target:
-        return True
-    ntype = getattr(node, "type", None)
-    if ntype == "record":
-        return any(_contains_field(ch, target) for ch in node.fields.values())
-    if ntype == "union":
-        return any(_contains_field(ch, target) for ch in node.arms.values())
-    if ntype == "list":
-        return _contains_field(node.item, target)
-    return False
-
-
-def _locate_field(comp: Component, field_name: str) -> tuple[str | None, str | None]:
+def _locate_field(comp: files.Component, field_name: str) -> tuple[str | None, str | None]:
     for bname, block in (comp.blocks or {}).items():
         for top_name, field in block.fields.items():
-            if _contains_field(field, field_name):
+            if any(f.name == field_name for f in files.iter_subfields(field)):
                 return bname, top_name
     return None, None
 
 
-def _stress_bound_columns(comp: Component) -> list[str]:
+def _stress_bound_columns(comp: files.Component) -> list[str]:
     for bname, block in (comp.blocks or {}).items():
         if "period" not in bname:
             continue
         # List-based stress packages: scalar value columns inside the period list record.
         for fname, field in block.fields.items():
-            if not isinstance(field, List) or fname in _BOUND_NON_VALUE_FIELDS:
+            if not isinstance(field, files.List) or fname in _BOUND_NON_VALUE_FIELDS:
                 continue
             item = field.item
-            if isinstance(item, Record):
+            if isinstance(item, files.Record):
                 cols = [
                     n
                     for n, f in item.fields.items()
-                    if n not in _BOUND_NON_VALUE_FIELDS and isinstance(f, (Double, Integer, String))
+                    if n not in _BOUND_NON_VALUE_FIELDS
+                    and isinstance(f, (files.Double, files.Integer, files.String))
                 ]
                 if cols:
                     return cols
@@ -125,14 +96,14 @@ def _stress_bound_columns(comp: Component) -> list[str]:
         array_cols = [
             fname
             for fname, field in block.fields.items()
-            if isinstance(field, Array) and fname not in _BOUND_NON_VALUE_FIELDS
+            if isinstance(field, files.Array) and fname not in _BOUND_NON_VALUE_FIELDS
         ]
         if array_cols:
             return array_cols
     return []
 
 
-def _parent_model_dependent_var(comp: Component, logical: LogicalSpec) -> str | None:
+def _parent_model_dependent_var(comp: files.Component, logical: LogicalSpec) -> str | None:
     if comp.name in logical.simulation.models:
         return logical.simulation.models[comp.name].dependent_variable
     parents = [comp.parent] if isinstance(comp.parent, str) else list(comp.parent or [])
@@ -146,7 +117,7 @@ def _resolve_sources(
     cname: str,
     vname: str,
     legacy_source: str | list[str] | None,
-    file_comp: Component,
+    file_comp: files.Component,
     all_file_fields: set[str],
     logical: LogicalSpec,
 ) -> tuple[str | list[str] | None, str | list[str] | None]:
@@ -223,7 +194,7 @@ def _is_settable(
     readonly: bool,
     set_in: Any,
     file_source: str | list[str] | None,
-    file_comp: Component,
+    file_comp: files.Component,
     logical: LogicalSpec,
 ) -> bool:
     if readonly or set_in is None or vname in _STAGING_VARS:
@@ -255,22 +226,22 @@ def _is_settable(
 
 def convert_memory_component(
     legacy_comp: LegacyComponent,
-    file_comp: Component,
+    file_comp: files.Component,
     logical: LogicalSpec,
-) -> MemoryComponentSpec | None:
+) -> memory.Component | None:
     if not legacy_comp.memory and not legacy_comp.runtime_dims:
         return None
 
     all_file_fields = set(file_comp.get_fields(recurse=True).keys())
 
-    runtime_dims: dict[str, RuntimeDim] | None = None
+    runtime_dims: dict[str, memory.RuntimeDim] | None = None
     if legacy_comp.runtime_dims:
         runtime_dims = {
-            dname: RuntimeDim(set_in=dim.set_in, scope=dim.scope)
+            dname: memory.RuntimeDim(set_in=dim.set_in, scope=dim.scope)
             for dname, dim in legacy_comp.runtime_dims.items()
         }
 
-    variables: dict[str, MemoryVariable] = {}
+    variables: dict[str, memory.Variable] = {}
     for vname, mv in (legacy_comp.memory or {}).items():
         logical_source, file_source = _resolve_sources(
             legacy_comp.name,
@@ -293,7 +264,6 @@ def convert_memory_component(
         flags = ENCODING_FLAGS.get((legacy_comp.name, vname))
         common: dict[str, Any] = {
             "set_in": mv.set_in,
-            "readonly": mv.readonly,
             "settable": settable,
             "logical_source": logical_source,
             "file_source": file_source,
@@ -304,12 +274,12 @@ def convert_memory_component(
             "obs_type": mv.obs_type,
         }
         if mv.type == "array":
-            variables[vname] = MemoryArray(dtype=mv.dtype, shape=list(mv.shape), **common)
+            variables[vname] = memory.Array(dtype=mv.dtype, shape=list(mv.shape), **common)
         else:
-            variables[vname] = MemoryScalar(type=mv.type, **common)
+            variables[vname] = memory.Scalar(type=mv.type, **common)
 
-    return MemoryComponentSpec(
-        schema_version=CURRENT_MEMORY_SPEC_VERSION,
+    return memory.Component(
+        schema_version=memory.CURRENT_MEMORY_SPEC_VERSION,
         component=legacy_comp.name,
         runtime_dims=runtime_dims,
         variables=variables,
@@ -318,13 +288,13 @@ def convert_memory_component(
 
 def convert_memory_dfns(
     legacy_dfns: LegacyDfns,
-    file_specs: Mf6FileSpecs,
+    file_specs: files.Mf6FileSpecs,
     logical: LogicalSpec,
-) -> Mf6MemorySpecs:
-    components: dict[str, MemoryComponentSpec] = {}
+) -> memory.Mf6MemorySpecs:
+    components: dict[str, memory.Component] = {}
     for name, legacy_comp in sorted(legacy_dfns.components.items()):
         file_comp = file_specs.components[name]
         converted = convert_memory_component(legacy_comp, file_comp, logical)
         if converted is not None:
             components[name] = converted
-    return Mf6MemorySpecs(components=components)
+    return memory.Mf6MemorySpecs(components=components)

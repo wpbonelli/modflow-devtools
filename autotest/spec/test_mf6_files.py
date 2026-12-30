@@ -56,10 +56,6 @@ def test_convert_full_corpus_and_validate_with_logical(
     assert validate_logical(logical, file_specs) == []
     check_logical_strict(logical, file_specs)
 
-    resolved_new = logical.resolve(file_specs)
-    resolved_old = logical.resolve(legacy_dfns)
-    assert resolved_new == resolved_old
-
 
 def test_render_invariance_across_full_corpus(legacy_dfns: Dfns, file_specs: Mf6FileSpecs) -> None:
     for name, legacy_comp in sorted(legacy_dfns.components.items()):

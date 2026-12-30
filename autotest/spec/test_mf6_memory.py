@@ -20,10 +20,10 @@ from modflow_devtools.spec import (
 )
 from modflow_devtools.spec.formats.mf6_memory import (
     ENCODING_FLAGS,
-    MemoryArray,
-    MemoryComponentSpec,
-    MemoryScalar,
+    Array,
+    Component,
     RuntimeDim,
+    Scalar,
     component_json_schema,
 )
 from modflow_devtools.spec.logical import LogicalSpec
@@ -182,9 +182,7 @@ def test_encoding_flags_catalog(memory_specs: Mf6MemorySpecs) -> None:
 def test_settable_distinction(memory_specs: Mf6MemorySpecs) -> None:
     for comp in memory_specs.components.values():
         for var in comp.variables.values():
-            assert var.settable is not None
-            if var.readonly:
-                assert var.settable is False
+            assert isinstance(var.settable, bool)
 
     # Directives, layout flags, dimensions, and IDM staging vars are not settable.
     npf_vars = memory_specs.components["gwf-npf"].variables
@@ -218,22 +216,22 @@ def test_settable_distinction(memory_specs: Mf6MemorySpecs) -> None:
 def test_runtime_dim_scope_visibility(file_specs: Mf6FileSpecs) -> None:
     specs = Mf6MemorySpecs(
         components={
-            "sim-nam": MemoryComponentSpec(
+            "sim-nam": Component(
                 component="sim-nam",
                 runtime_dims={"nsim_rt": RuntimeDim(set_in="ar", scope="simulation")},
             ),
-            "gwf-dis": MemoryComponentSpec(
+            "gwf-dis": Component(
                 component="gwf-dis",
                 runtime_dims={"nact_model": RuntimeDim(set_in="ar", scope="model")},
             ),
-            "gwf-npf": MemoryComponentSpec(
+            "gwf-npf": Component(
                 component="gwf-npf",
                 runtime_dims={"njas_local": RuntimeDim(set_in="ar", scope="component")},
             ),
-            "utl-tvk": MemoryComponentSpec(
+            "utl-tvk": Component(
                 component="utl-tvk",
                 variables={
-                    "arr": MemoryArray(
+                    "arr": Array(
                         dtype="double",
                         shape=["nsim_rt", "nact_model", "njas_local"],
                         set_in="ad",
@@ -252,28 +250,26 @@ def test_runtime_dim_scope_visibility(file_specs: Mf6FileSpecs) -> None:
 
 
 def test_schema_rejects_invalid_constructs() -> None:
-    # Legacy `source` field is forbidden.
+    # Legacy `source` and `readonly` fields are forbidden.
     with pytest.raises(ValidationError):
-        MemoryScalar(type="integer", source="save_flows")  # type: ignore[call-arg]
+        Scalar(type="integer", source="save_flows")  # type: ignore[call-arg]
+    with pytest.raises(ValidationError):
+        Scalar(type="integer", readonly=True)  # type: ignore[call-arg]
 
-    # fc / cq hook requires readonly=True.
-    with pytest.raises(ValidationError, match="readonly=True"):
-        MemoryArray(dtype="double", shape=["nbound"], set_in="fc", readonly=False)
-
-    with pytest.raises(ValidationError, match="readonly=True"):
-        MemoryArray(dtype="double", shape=["nbound"], set_in=["rp", "cq"], readonly=False)
-
-    # readonly=True cannot be settable=True.
+    # fc / cq hook forbids settable=True.
     with pytest.raises(ValidationError, match="settable=True"):
-        MemoryScalar(type="integer", set_in="ar", readonly=True, settable=True)
+        Array(dtype="double", shape=["nbound"], set_in="fc", settable=True)
+
+    with pytest.raises(ValidationError, match="settable=True"):
+        Array(dtype="double", shape=["nbound"], set_in=["rp", "cq"], settable=True)
 
     # Shape elements must be plain identifiers.
     with pytest.raises(ValidationError, match="plain dimension identifier"):
-        MemoryArray(dtype="double", shape=["nbound-1"], set_in="rp")
+        Array(dtype="double", shape=["nbound-1"], set_in="rp")
 
     # Duplicate encoding_flags rejected.
     with pytest.raises(ValidationError, match="Duplicate"):
-        MemoryArray(
+        Array(
             dtype="double",
             shape=["nodes"],
             encoding_flags=["k22overk", "k22overk"],
@@ -286,41 +282,41 @@ def test_validator_catches_memory_spec_violations(
 ) -> None:
     bad_specs = Mf6MemorySpecs(
         components={
-            "no-such-comp": MemoryComponentSpec(
+            "no-such-comp": Component(
                 component="no-such-comp",
-                variables={"v": MemoryScalar(type="integer", set_in="ar")},
+                variables={"v": Scalar(type="integer", set_in="ar")},
             ),
-            "gwf-sto": MemoryComponentSpec(
+            "gwf-sto": Component(
                 component="gwf-sto",
                 variables={
-                    "bad_shape": MemoryArray(
+                    "bad_shape": Array(
                         dtype="double",
                         shape=["no_such_dim"],
                         set_in="ar",
                     ),
-                    "bad_file_src": MemoryScalar(
+                    "bad_file_src": Scalar(
                         type="integer",
                         set_in="ar",
                         file_source="nonexistent_field",
                     ),
-                    "bad_logical_src": MemoryScalar(
+                    "bad_logical_src": Scalar(
                         type="integer",
                         set_in="ar",
                         logical_source="nonexistent_logical",
                     ),
-                    "bad_flag_label": MemoryArray(
+                    "bad_flag_label": Array(
                         dtype="double",
                         shape=["nodes"],
                         set_in="ar",
                         encoding_flags=["save_flows"],  # directive, not layout
                     ),
-                    "bad_flag_owner": MemoryArray(
+                    "bad_flag_owner": Array(
                         dtype="double",
                         shape=["nodes"],
                         set_in="ar",
                         encoding_flags=["k22overk"],  # layout, but on gwf-npf not gwf-sto
                     ),
-                    "bad_settable_directive": MemoryScalar(
+                    "bad_settable_directive": Scalar(
                         type="integer",
                         set_in="ar",
                         settable=True,

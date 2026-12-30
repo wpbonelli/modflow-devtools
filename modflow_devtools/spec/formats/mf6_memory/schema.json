@@ -1,6 +1,10 @@
 {
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/MODFLOW-ORG/modflow-devtools/main/modflow_devtools/spec/formats/mf6_memory/schema.json",
+  "title": "Component",
+  "description": "Per-component Memory Manager / BMI schema for MODFLOW 6.",
   "$defs": {
-    "MemoryArray": {
+    "Array": {
       "additionalProperties": false,
       "properties": {
         "set_in": {
@@ -39,22 +43,10 @@
           "default": null,
           "title": "Set In"
         },
-        "readonly": {
-          "default": false,
-          "title": "Readonly",
-          "type": "boolean"
-        },
         "settable": {
-          "anyOf": [
-            {
-              "type": "boolean"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Settable"
+          "default": false,
+          "title": "Settable",
+          "type": "boolean"
         },
         "logical_source": {
           "anyOf": [
@@ -182,10 +174,44 @@
       "required": [
         "dtype"
       ],
-      "title": "MemoryArray",
+      "title": "Array",
       "type": "object"
     },
-    "MemoryScalar": {
+    "RuntimeDim": {
+      "additionalProperties": false,
+      "description": "Runtime-only dimension (valid in memory shapes, not input-file shapes).",
+      "properties": {
+        "set_in": {
+          "enum": [
+            "ar",
+            "mc",
+            "rp",
+            "ad",
+            "fc",
+            "ca",
+            "cq"
+          ],
+          "title": "Set In",
+          "type": "string"
+        },
+        "scope": {
+          "default": "component",
+          "enum": [
+            "component",
+            "model",
+            "simulation"
+          ],
+          "title": "Scope",
+          "type": "string"
+        }
+      },
+      "required": [
+        "set_in"
+      ],
+      "title": "RuntimeDim",
+      "type": "object"
+    },
+    "Scalar": {
       "additionalProperties": false,
       "properties": {
         "set_in": {
@@ -224,22 +250,10 @@
           "default": null,
           "title": "Set In"
         },
-        "readonly": {
-          "default": false,
-          "title": "Readonly",
-          "type": "boolean"
-        },
         "settable": {
-          "anyOf": [
-            {
-              "type": "boolean"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Settable"
+          "default": false,
+          "title": "Settable",
+          "type": "boolean"
         },
         "logical_source": {
           "anyOf": [
@@ -354,41 +368,7 @@
       "required": [
         "type"
       ],
-      "title": "MemoryScalar",
-      "type": "object"
-    },
-    "RuntimeDim": {
-      "additionalProperties": false,
-      "description": "Runtime-only dimension (valid in memory shapes, not input-file shapes).",
-      "properties": {
-        "set_in": {
-          "enum": [
-            "ar",
-            "mc",
-            "rp",
-            "ad",
-            "fc",
-            "ca",
-            "cq"
-          ],
-          "title": "Set In",
-          "type": "string"
-        },
-        "scope": {
-          "default": "component",
-          "enum": [
-            "component",
-            "model",
-            "simulation"
-          ],
-          "title": "Scope",
-          "type": "string"
-        }
-      },
-      "required": [
-        "set_in"
-      ],
-      "title": "RuntimeDim",
+      "title": "Scalar",
       "type": "object"
     }
   },
@@ -429,20 +409,20 @@
       "additionalProperties": {
         "discriminator": {
           "mapping": {
-            "array": "#/$defs/MemoryArray",
-            "double": "#/$defs/MemoryScalar",
-            "integer": "#/$defs/MemoryScalar",
-            "logical": "#/$defs/MemoryScalar",
-            "string": "#/$defs/MemoryScalar"
+            "array": "#/$defs/Array",
+            "double": "#/$defs/Scalar",
+            "integer": "#/$defs/Scalar",
+            "logical": "#/$defs/Scalar",
+            "string": "#/$defs/Scalar"
           },
           "propertyName": "type"
         },
         "oneOf": [
           {
-            "$ref": "#/$defs/MemoryScalar"
+            "$ref": "#/$defs/Scalar"
           },
           {
-            "$ref": "#/$defs/MemoryArray"
+            "$ref": "#/$defs/Array"
           }
         ]
       },
@@ -453,6 +433,5 @@
   "required": [
     "component"
   ],
-  "title": "MemoryComponentSpec",
   "type": "object"
 }

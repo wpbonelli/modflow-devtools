@@ -7,9 +7,17 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from modflow_devtools.dfns.schema import (
+from modflow_devtools.dfns.schema import Dfns
+from modflow_devtools.spec import (
+    LogicalSpec,
+    Mf6FileSpecs,
+    check_logical_strict,
+    convert_dfns,
+    load_logical,
+    validate_logical,
+)
+from modflow_devtools.spec.formats.mf6_files import (
     Block,
-    Dfns,
     File,
     Keyword,
     List,
@@ -17,10 +25,11 @@ from modflow_devtools.dfns.schema import (
     Record,
     String,
 )
-from modflow_devtools.dfns.schema import Simulation as DfnSimulation
-from modflow_devtools.spec import (
+from modflow_devtools.spec.formats.mf6_files import (
+    Simulation as FileSimulation,
+)
+from modflow_devtools.spec.logical import (
     Entity,
-    LogicalSpec,
     Option,
     Options,
     Role,
@@ -28,9 +37,7 @@ from modflow_devtools.spec import (
     Roles,
     Simulation,
     Variant,
-    check_logical_strict,
-    load_logical,
-    validate_logical,
+    infer_entity,
 )
 
 SNAPSHOT_V2_DEV3 = Path(__file__).parents[1] / "dfns" / "__snapshots__" / "v2.0.0.dev3"
@@ -42,8 +49,8 @@ def logical_spec() -> LogicalSpec:
 
 
 @pytest.fixture(scope="module")
-def snapshot_dfns() -> Dfns:
-    return Dfns.load(SNAPSHOT_V2_DEV3)
+def file_specs() -> Mf6FileSpecs:
+    return convert_dfns(Dfns.load(SNAPSHOT_V2_DEV3))
 
 
 def test_load_packaged_logical_spec(logical_spec: LogicalSpec):
@@ -58,44 +65,50 @@ def test_load_packaged_logical_spec(logical_spec: LogicalSpec):
     assert len(logical_spec.simulation.variants) == 8
 
 
-def test_validate_logical_against_v2_dev3_snapshots(logical_spec: LogicalSpec, snapshot_dfns: Dfns):
-    issues = validate_logical(logical_spec, snapshot_dfns)
+def test_validate_logical_against_v2_dev3_snapshots(
+    logical_spec: LogicalSpec, file_specs: Mf6FileSpecs
+):
+    issues = validate_logical(logical_spec, file_specs)
     assert issues == []
-    check_logical_strict(logical_spec, snapshot_dfns)
+    check_logical_strict(logical_spec, file_specs)
 
 
-def test_resolve_all_snapshot_components(logical_spec: LogicalSpec, snapshot_dfns: Dfns):
-    resolved = logical_spec.resolve(snapshot_dfns)
-    assert set(resolved) == set(snapshot_dfns.components)
-
+def test_logical_queries_across_corpus(logical_spec: LogicalSpec, file_specs: Mf6FileSpecs):
     # Alternate-encoding variants point to their canonical base component.
-    assert resolved["gwf-rch"].variant_of is None
-    assert resolved["gwf-rcha"].variant_of == "gwf-rch"
+    assert logical_spec.base_component("gwf-rch") is None
+    assert logical_spec.base_component("gwf-rcha") == "gwf-rch"
     assert logical_spec.variant_family("gwf-rcha") == {"gwf-rch", "gwf-rcha"}
     assert logical_spec.variant_family("gwf-rch") == {"gwf-rch", "gwf-rcha"}
-    assert "readasarrays" in resolved["gwf-rcha"].layout_options
-    assert "layer_array_bound" in resolved["gwf-rcha"].roles
-    assert "bound" in resolved["gwf-rch"].roles
-    assert "bound" not in resolved["gwf-rcha"].roles
+    assert logical_spec.classify_option("gwf-rcha", "readasarrays").label == "layout"
+    assert "layer_array_bound" in logical_spec.roles.roles_for("gwf-rcha")
+    assert "bound" in logical_spec.roles.roles_for("gwf-rch")
+    assert "bound" not in logical_spec.roles.roles_for("gwf-rcha")
 
-    assert resolved["utl-spc"].variant_of is None
-    assert resolved["utl-spca"].variant_of == "utl-spc"
-    assert resolved["utl-spc"].entity == "spc"
-    assert resolved["utl-spca"].entity == "spc"
+    assert logical_spec.base_component("utl-spc") is None
+    assert logical_spec.base_component("utl-spca") == "utl-spc"
+    assert infer_entity(file_specs.components["utl-spc"]) == "spc"
+    assert infer_entity(file_specs.components["utl-spca"]) == "spc"
 
     # Mixed option stays isolated to CSUB HEAD_BASED.
-    mixed = {n: r.mixed_options for n, r in resolved.items() if r.mixed_options}
-    assert mixed == {"gwf-csub": ["head_based"]}
+    mixed = {
+        cname: [
+            oname
+            for oname in opt_block.fields
+            if logical_spec.classify_option(cname, oname).label == "mixed"
+        ]
+        for cname, comp in file_specs.components.items()
+        if (opt_block := (comp.blocks or {}).get("options")) is not None
+    }
+    assert {k: v for k, v in mixed.items() if v} == {"gwf-csub": ["head_based"]}
 
-    # Non-variant components have variant_of = None.
-    assert resolved["gwf-ic"].variant_of is None
-    assert resolved["gwf-ic"].entity == "package"
-    assert resolved["sim-nam"].entity == "simulation"
-    assert resolved["sim-tdis"].entity == "tdis"
-    assert resolved["gwf-nam"].entity == "model"
-    assert resolved["exg-gwfgwf"].entity == "exchange"
-    assert resolved["sln-ims"].entity == "solution"
-    assert resolved["utl-laktab"].entity == "table"
+    # Entity inference across component kinds.
+    assert infer_entity(file_specs.components["gwf-ic"]) == "package"
+    assert infer_entity(file_specs.components["sim-nam"]) == "simulation"
+    assert infer_entity(file_specs.components["sim-tdis"]) == "tdis"
+    assert infer_entity(file_specs.components["gwf-nam"]) == "model"
+    assert infer_entity(file_specs.components["exg-gwfgwf"]) == "exchange"
+    assert infer_entity(file_specs.components["sln-ims"]) == "solution"
+    assert infer_entity(file_specs.components["utl-laktab"]) == "table"
 
 
 def test_simulation_rejects_unknown_owner_arrow_and_bad_variants():
@@ -185,12 +198,12 @@ def test_validate_logical_detects_unmapped_option():
             )
         },
     )
-    dfns = Dfns(components={"gwf-foo": pkg})
-    issues = validate_logical(spec, dfns)
+    specs = Mf6FileSpecs(components={"gwf-foo": pkg})
+    issues = validate_logical(spec, specs)
     assert len(issues) == 1
     assert issues[0].check == "option_coverage"
     with pytest.raises(ValueError, match="unknown_opt"):
-        check_logical_strict(spec, dfns)
+        check_logical_strict(spec, specs)
 
 
 def test_validate_logical_detects_unknown_option_component():
@@ -198,8 +211,8 @@ def test_validate_logical_detects_unknown_option_component():
     roles = Roles(roles={})
     opts = Options(components={"gwf-missing": {"foo": Option(label="logical")}})
     spec = LogicalSpec(simulation=sim, roles=roles, options=opts)
-    dfns = Dfns(components={"gwf-foo": Package(name="gwf-foo")})
-    issues = validate_logical(spec, dfns)
+    specs = Mf6FileSpecs(components={"gwf-foo": Package(name="gwf-foo")})
+    issues = validate_logical(spec, specs)
     assert [i.check for i in issues] == ["option_component"]
 
 
@@ -226,23 +239,17 @@ def test_validate_logical_detects_bad_role_and_hosts():
     )
     spec = LogicalSpec(simulation=sim, roles=roles, options=opts)
 
-    # Simulate a Phase 2 File field carrying `hosts` with one valid and two broken mappings.
     exg_file = File(
         name="exgfile",
         direction="in",
         mode_keyword=False,
         component="exchange",
-    )
-    object.__setattr__(
-        exg_file,
-        "hosts",
-        {
+        hosts={
             "model1": "exgmnamea",
-            "model2": "missing_sibling",
             "undeclared_attr": "exgmnamea",
         },
     )
-    sim_nam = DfnSimulation(
+    sim_nam = FileSimulation(
         name="sim-nam",
         blocks={
             "exchanges": Block(
@@ -263,11 +270,10 @@ def test_validate_logical_detects_bad_role_and_hosts():
         },
     )
     exg = Package(name="exg-foo", parent="sim-nam", subtype="exchange")
-    dfns = Dfns(components={"sim-nam": sim_nam, "exg-foo": exg})
+    specs = Mf6FileSpecs(components={"sim-nam": sim_nam, "exg-foo": exg})
 
-    issues = validate_logical(spec, dfns)
+    issues = validate_logical(spec, specs)
     checks = {i.check for i in issues}
     assert "role_gate" in checks
     assert "role_bound" in checks
-    assert "hosts_sibling" in checks
     assert "hosts_entity_attr" in checks

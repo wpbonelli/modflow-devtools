@@ -2,33 +2,24 @@
 
 from __future__ import annotations
 
-from typing import Any
-
-from modflow_devtools.spec.formats.mf6_files.schema import Component, Mf6FileSpecs
-from modflow_devtools.spec.formats.mf6_memory.schema import MemoryArray, Mf6MemorySpecs
+from modflow_devtools.spec._common import ValidationIssue, raise_on_issues
+from modflow_devtools.spec.formats.mf6_files.schema import (
+    Component as FileComponent,
+)
+from modflow_devtools.spec.formats.mf6_files.schema import (
+    Mf6FileSpecs,
+    iter_subfields,
+)
+from modflow_devtools.spec.formats.mf6_memory.schema import Array, Mf6MemorySpecs
 from modflow_devtools.spec.logical.schema import LogicalSpec
-from modflow_devtools.spec.logical.validate import ValidationIssue
 
 
-def _contains_field(node: Any, target: str) -> bool:
-    if getattr(node, "name", None) == target:
-        return True
-    ntype = getattr(node, "type", None)
-    if ntype == "record":
-        return any(_contains_field(ch, target) for ch in node.fields.values())
-    if ntype == "union":
-        return any(_contains_field(ch, target) for ch in node.arms.values())
-    if ntype == "list":
-        return _contains_field(node.item, target)
-    return False
-
-
-def _locate_option_name(comp: Component, field_name: str) -> str | None:
+def _locate_option_name(comp: FileComponent, field_name: str) -> str | None:
     opt_block = (comp.blocks or {}).get("options")
     if opt_block is None:
         return None
     for top_name, field in opt_block.fields.items():
-        if _contains_field(field, field_name):
+        if any(f.name == field_name for f in iter_subfields(field)):
             return top_name
     return None
 
@@ -96,7 +87,7 @@ def validate_memory(
             subject = f"{cname}.{vname}"
 
             # 1. Array shape dimensions must resolve in InputDim | RuntimeDim.
-            if isinstance(var, MemoryArray):
+            if isinstance(var, Array):
                 for dim in var.shape:
                     if dim not in visible_dims:
                         issues.append(
@@ -173,7 +164,7 @@ def validate_memory(
                     )
 
             # 5. Variables backed solely by directive or layout options must not be settable.
-            if var.settable is True and isinstance(var.file_source, str):
+            if var.settable and isinstance(var.file_source, str):
                 top_opt = _locate_option_name(file_comp, var.file_source)
                 if top_opt is not None:
                     opt = logical.option(cname, top_opt)
@@ -197,9 +188,7 @@ def check_memory_strict(
     file_specs: Mf6FileSpecs,
     logical: LogicalSpec,
 ) -> None:
-    issues = validate_memory(memory_specs, file_specs, logical)
-    if issues:
-        lines = [f"- [{i.check}] {i.subject}: {i.message}" for i in issues]
-        raise ValueError(
-            f"Memory specification validation failed ({len(issues)} issues):\n" + "\n".join(lines)
-        )
+    raise_on_issues(
+        "Memory specification validation",
+        validate_memory(memory_specs, file_specs, logical),
+    )
