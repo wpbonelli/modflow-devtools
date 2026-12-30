@@ -1,59 +1,6 @@
 schema_version = "0.1.0"
 
-# Top-level MODFLOW 6 simulation entity graph.
-# Entities are nodes; arrows are typed foreign keys between entities.
-
-[entities.simulation]
-singleton = true
-description = "Root MODFLOW 6 simulation."
-
-[entities.tdis]
-owner = "simulation"
-singleton = true
-description = "Temporal discretization (stress periods, time steps, units, start time)."
-
-[entities.model]
-owner = "simulation"
-key = "name"
-attrs = { model_type = "string" }
-arrows = { grid = "discretization" }
-description = "A MODFLOW 6 model (GWF, GWT, GWE, PRT, CHF, OLF)."
-
-[entities.exchange]
-owner = "simulation"
-attrs = { exchange_type = "string" }
-arrows = { model1 = "model", model2 = "model" }
-description = "Directed coupling between two models (model1 -> model2)."
-
-[entities.solution]
-owner = "simulation"
-attrs = { solution_type = "string" }
-arrows = { models = "set<model>" }
-description = "Numerical solver assigned to a group of one or more models."
-
-[entities.package]
-owner = ["model", "exchange"]
-key = { column = "name", scope = "owner" }
-attrs = { package_type = "string" }
-description = "A model or exchange package (boundary, internal, or advanced)."
-
-[entities.spc]
-owner = "package"
-attrs = { mixed = "bool" }
-arrows = { flow_package = "package" }
-description = "Boundary concentration or temperature specification bound by SSM."
-
-[entities.table]
-owner = "package"
-attrs = { feature = "integer" }
-description = "Feature-indexed lookup table (lake geometry or stream cross-section)."
-
-[entities.utility]
-owner = ["simulation", "tdis", "model", "exchange", "package"]
-attrs = { name = "string" }
-description = "Auxiliary input file attached to a simulation, model, exchange, or package."
-
-# Logical metadata for each MODFLOW 6 model type (moved out of *-nam file IDLs).
+# Metadata for each MODFLOW 6 model type.
 
 [models.gwf-nam]
 dependent_variable = "head"

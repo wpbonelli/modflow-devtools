@@ -5,19 +5,14 @@ from __future__ import annotations
 from modflow_devtools.spec._common import ValidationIssue, raise_on_issues
 from modflow_devtools.spec.formats.mf6_files.schema import (
     Array,
-    CellID,
     Component,
-    File,
     InputField,
     List,
     Mf6FileSpecs,
     Record,
     Union,
-    admits,
-    iter_files_with_context,
-    iter_subfields,
 )
-from modflow_devtools.spec.logical.schema import LogicalSpec, infer_entity
+from modflow_devtools.spec.logical.schema import LogicalSpec
 
 
 def _resolve_local_path(component: Component, path: str) -> InputField | None:
@@ -217,87 +212,12 @@ def _validate_variants(spec: LogicalSpec, file_specs: Mf6FileSpecs) -> list[Vali
     return issues
 
 
-def _target_entities_for_file(
-    file_field: File, parent: Component, file_specs: Mf6FileSpecs
-) -> set[str]:
-    if file_field.component is None:
-        return set()
-    children = file_specs.children(parent.name)
-    matched = [c for c in children.values() if admits(file_field.component, c)]
-    return {infer_entity(c) for c in matched}
-
-
-def _validate_hosts(spec: LogicalSpec, file_specs: Mf6FileSpecs) -> list[ValidationIssue]:
-    issues: list[ValidationIssue] = []
-    for cname, comp in sorted(file_specs.components.items()):
-        for bname, block in (comp.blocks or {}).items():
-            for file_field, _, _ in iter_files_with_context(block.fields):
-                if not file_field.hosts:
-                    continue
-                target_entities = _target_entities_for_file(file_field, comp, file_specs)
-                if not target_entities:
-                    issues.append(
-                        ValidationIssue(
-                            check="hosts_target",
-                            subject=f"{cname}.{bname}.{file_field.name}",
-                            message="File field declares hosts but matches no child entity",
-                        )
-                    )
-                    continue
-                for child_attr in file_field.hosts:
-                    for entity_name in sorted(target_entities):
-                        entity = spec.simulation.entities.get(entity_name)
-                        if entity is None or child_attr not in entity.hosted_fields():
-                            issues.append(
-                                ValidationIssue(
-                                    check="hosts_entity_attr",
-                                    subject=f"{cname}.{bname}.{file_field.name}",
-                                    message=(
-                                        f"hosts attribute {child_attr!r} is not declared on "
-                                        f"target entity {entity_name!r} in simulation.toml"
-                                    ),
-                                )
-                            )
-    return issues
-
-
-def _validate_cellid_models(spec: LogicalSpec, file_specs: Mf6FileSpecs) -> list[ValidationIssue]:
-    exchange_entity = spec.simulation.entities.get("exchange")
-    valid_arrows = set(exchange_entity.arrows) if exchange_entity is not None else set()
-    issues: list[ValidationIssue] = []
-    for cname, comp in sorted(file_specs.components.items()):
-        all_roots: list[tuple[str, InputField]] = [
-            (bname, f) for bname, b in (comp.blocks or {}).items() for f in b.fields.values()
-        ] + [("observations", f) for f in (comp.observations or {}).values()]
-        for scope_name, root in all_roots:
-            for field in iter_subfields(root):
-                if not (
-                    isinstance(field, CellID)
-                    or (isinstance(field, Array) and field.dtype == "cellid")
-                ):
-                    continue
-                if field.model is not None and field.model not in valid_arrows:
-                    issues.append(
-                        ValidationIssue(
-                            check="cellid_model",
-                            subject=f"{cname}.{scope_name}.{field.name}",
-                            message=(
-                                f"cellid model {field.model!r} is not an Exchange arrow in "
-                                f"simulation.toml ({sorted(valid_arrows)!r})"
-                            ),
-                        )
-                    )
-    return issues
-
-
 def validate_logical(spec: LogicalSpec, file_specs: Mf6FileSpecs) -> list[ValidationIssue]:
     issues: list[ValidationIssue] = []
     issues.extend(_validate_options_coverage(spec, file_specs))
     issues.extend(_validate_models(spec, file_specs))
     issues.extend(_validate_roles(spec, file_specs))
     issues.extend(_validate_variants(spec, file_specs))
-    issues.extend(_validate_hosts(spec, file_specs))
-    issues.extend(_validate_cellid_models(spec, file_specs))
     return issues
 
 

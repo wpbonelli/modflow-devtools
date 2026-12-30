@@ -85,7 +85,7 @@ def test_local_registry_split_layout(
 
     assert set(loaded_files.components) == set(files.components)
     assert set(loaded_memory.components) == set(memory.components)
-    assert set(loaded_logical.simulation.entities) == set(load_logical().simulation.entities)
+    assert set(loaded_logical.simulation.variants) == set(load_logical().simulation.variants)
 
 
 def test_local_registry_flat_native_dirs(
@@ -124,14 +124,14 @@ def test_local_registry_logical_override_and_in_dir_logical(
 
     # Auto-detects <path>/logical when logical_path is not explicitly set.
     reg = LocalSpecRegistry(path=tmp_path)
-    assert reg.logical().simulation.entities == load_logical().simulation.entities
+    assert reg.logical().simulation.variants == load_logical().simulation.variants
 
     # Explicit logical_path takes precedence over <path>/logical.
     explicit_dir = tmp_path / "custom_logical"
     shutil.copytree(local_logical, explicit_dir)
     reg_override = LocalSpecRegistry(path=tmp_path, logical_path=explicit_dir)
     assert reg_override.logical_path == explicit_dir.resolve()
-    assert reg_override.logical().simulation.entities == load_logical().simulation.entities
+    assert reg_override.logical().simulation.variants == load_logical().simulation.variants
 
 
 def test_local_registry_errors_on_missing_or_empty_dir(tmp_path: Path):
@@ -150,7 +150,7 @@ def test_local_registry_errors_on_missing_or_empty_dir(tmp_path: Path):
 
 def test_base_spec_registry_abstract_methods():
     base = SpecRegistry()
-    assert base.logical().simulation.entities == load_logical().simulation.entities
+    assert base.logical().simulation.variants == load_logical().simulation.variants
     with pytest.raises(NotImplementedError):
         base.files()
     with pytest.raises(NotImplementedError):
@@ -182,7 +182,7 @@ def test_remote_registry_uses_cached_latest_without_network(
     mock_open.assert_not_called()
     assert "sim-nam" in loaded_files.components
     assert "gwf-npf" in loaded_memory.components
-    assert loaded_logical.simulation.entities == load_logical().simulation.entities
+    assert loaded_logical.simulation.variants == load_logical().simulation.variants
 
 
 def test_remote_registry_converts_cached_legacy_dfns_without_network(tmp_path: Path):

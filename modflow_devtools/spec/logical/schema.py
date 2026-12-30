@@ -5,38 +5,20 @@ from __future__ import annotations
 import re
 from os import PathLike
 from pathlib import Path
-from typing import TYPE_CHECKING, Annotated, Any, Literal
+from typing import Annotated, Any, Literal
 
 import tomli
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, model_validator
 
-if TYPE_CHECKING:
-    from modflow_devtools.spec.formats.mf6_files.schema import Component
-
 CURRENT_LOGICAL_VERSION = "0.1.0"
 
 _IDENT_RE = re.compile(r"^[A-Za-z_]\w*$")
-_SET_ARROW_RE = re.compile(r"^set<([A-Za-z_]\w*)>$")
 _DEFAULT_DATA_DIR = Path(__file__).parent
 
 OptionLabel = Literal["logical", "layout", "directive", "mixed"]
 OptionAttribute = Literal["schema", "binding"]
 DerivationStage = Literal["none", "constant", "edit", "run"]
 RoleKeyKind = Literal["index", "pk", "ncpl_align"]
-
-
-def _as_list(value: Any) -> Any:
-    if value is None:
-        return []
-    if isinstance(value, str):
-        return [value]
-    return value
-
-
-def _load_entity_key(value: Any) -> Any:
-    if isinstance(value, str):
-        return {"column": value}
-    return value
 
 
 def _load_role_implementation(value: Any) -> Any:
@@ -47,34 +29,6 @@ def _load_role_implementation(value: Any) -> Any:
             return {"kind": value}
         return {"path": value}
     return value
-
-
-class EntityKey(BaseModel):
-    model_config = ConfigDict(frozen=True, extra="forbid")
-
-    column: str
-    scope: str | None = None
-
-
-EntityKeyT = Annotated[EntityKey | None, BeforeValidator(_load_entity_key)]
-
-
-class Entity(BaseModel):
-    model_config = ConfigDict(frozen=True, extra="forbid")
-
-    singleton: bool = False
-    owner: Annotated[list[str], BeforeValidator(_as_list)] = Field(default_factory=list)
-    key: EntityKeyT = None
-    arrows: dict[str, str] = Field(default_factory=dict)
-    attrs: dict[str, str] = Field(default_factory=dict)
-    description: str | None = None
-
-    def hosted_fields(self) -> set[str]:
-        """Field names (arrows, attrs, key) that a parent binding row may host."""
-        names = set(self.arrows) | set(self.attrs)
-        if self.key is not None:
-            names.add(self.key.column)
-        return names
 
 
 class Model(BaseModel):
@@ -96,26 +50,11 @@ class Simulation(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     schema_version: str = CURRENT_LOGICAL_VERSION
-    entities: dict[str, Entity]
     models: dict[str, Model] = Field(default_factory=dict)
     variants: dict[str, Variant] = Field(default_factory=dict)
 
     @model_validator(mode="after")
-    def _validate_graph(self) -> Simulation:
-        known = set(self.entities) | {"discretization"}
-        for ename, entity in self.entities.items():
-            for owner in entity.owner:
-                if owner not in self.entities:
-                    raise ValueError(f"Entity {ename!r}: owner {owner!r} is not a declared entity")
-            for arrow_name, target in entity.arrows.items():
-                if m := _SET_ARROW_RE.match(target):
-                    base_target = m.group(1)
-                else:
-                    base_target = target
-                if base_target not in known:
-                    raise ValueError(
-                        f"Entity {ename!r}: arrow {arrow_name!r} targets unknown entity {target!r}"
-                    )
+    def _validate_variants(self) -> Simulation:
         for vname, vspec in self.variants.items():
             if vspec.base == vname:
                 raise ValueError(f"Variant {vname!r} cannot reference itself as base")
@@ -246,27 +185,6 @@ class Options(BaseModel):
             ctx = f" on component {component!r}" if component is not None else ""
             raise KeyError(f"Option {option_name!r}{ctx} is not classified in logical/options.toml")
         return spec
-
-
-def infer_entity(component: Component) -> str:
-    if component.type == "simulation":
-        return "simulation"
-    if component.type == "model":
-        return "model"
-    if component.name == "sim-tdis":
-        return "tdis"
-    if component.name in ("utl-spc", "utl-spca"):
-        return "spc"
-    if component.name in ("utl-laktab", "utl-sfrtab"):
-        return "table"
-    subtype = component.subtype
-    if subtype == "exchange":
-        return "exchange"
-    if subtype == "solution":
-        return "solution"
-    if subtype == "utility":
-        return "utility"
-    return "package"
 
 
 class LogicalSpec(BaseModel):

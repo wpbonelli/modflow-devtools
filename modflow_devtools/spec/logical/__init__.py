@@ -21,8 +21,6 @@ from modflow_devtools.spec.logical.constraints import (
 from modflow_devtools.spec.logical.schema import (
     CURRENT_LOGICAL_VERSION,
     DerivationStage,
-    Entity,
-    EntityKey,
     LogicalSpec,
     Model,
     Option,
@@ -35,7 +33,6 @@ from modflow_devtools.spec.logical.schema import (
     Roles,
     Simulation,
     Variant,
-    infer_entity,
     load_logical,
 )
 from modflow_devtools.spec.logical.validate import (
@@ -48,8 +45,6 @@ __all__ = [
     "DEFAULT_CONSTRAINTS_PATH",
     "STATIC_CATALOG_TABLES",
     "DerivationStage",
-    "Entity",
-    "EntityKey",
     "LogicalSpec",
     "Model",
     "Option",
@@ -74,7 +69,6 @@ __all__ = [
     "diagnose_constraints",
     "evaluate_constraints",
     "export_constraints_sql",
-    "infer_entity",
     "load_constraints_sql",
     "load_logical",
     "seed_static_catalog",

@@ -29,7 +29,6 @@ from modflow_devtools.spec.formats.mf6_files import (
     Simulation as FileSimulation,
 )
 from modflow_devtools.spec.logical import (
-    Entity,
     Option,
     Options,
     Role,
@@ -37,7 +36,6 @@ from modflow_devtools.spec.logical import (
     Roles,
     Simulation,
     Variant,
-    infer_entity,
 )
 
 SNAPSHOT_V2_DEV3 = Path(__file__).parents[1] / "dfns" / "__snapshots__" / "v2.0.0.dev3"
@@ -54,9 +52,6 @@ def file_specs() -> Mf6FileSpecs:
 
 
 def test_load_packaged_logical_spec(logical_spec: LogicalSpec):
-    assert "simulation" in logical_spec.simulation.entities
-    assert "exchange" in logical_spec.simulation.entities
-    assert {"model1", "model2"} <= logical_spec.simulation.entities["exchange"].hosted_fields()
     assert {"mover_provider", "mover_receiver", "bound", "layer_array_bound"} == set(
         logical_spec.roles.roles
     )
@@ -86,8 +81,6 @@ def test_logical_queries_across_corpus(logical_spec: LogicalSpec, file_specs: Mf
 
     assert logical_spec.base_component("utl-spc") is None
     assert logical_spec.base_component("utl-spca") == "utl-spc"
-    assert infer_entity(file_specs.components["utl-spc"]) == "spc"
-    assert infer_entity(file_specs.components["utl-spca"]) == "spc"
 
     # Mixed option stays isolated to CSUB HEAD_BASED.
     mixed = {
@@ -101,33 +94,14 @@ def test_logical_queries_across_corpus(logical_spec: LogicalSpec, file_specs: Mf
     }
     assert {k: v for k, v in mixed.items() if v} == {"gwf-csub": ["head_based"]}
 
-    # Entity inference across component kinds.
-    assert infer_entity(file_specs.components["gwf-ic"]) == "package"
-    assert infer_entity(file_specs.components["sim-nam"]) == "simulation"
-    assert infer_entity(file_specs.components["sim-tdis"]) == "tdis"
-    assert infer_entity(file_specs.components["gwf-nam"]) == "model"
-    assert infer_entity(file_specs.components["exg-gwfgwf"]) == "exchange"
-    assert infer_entity(file_specs.components["sln-ims"]) == "solution"
-    assert infer_entity(file_specs.components["utl-laktab"]) == "table"
 
-
-def test_simulation_rejects_unknown_owner_arrow_and_bad_variants():
-    with pytest.raises(ValidationError, match="owner"):
-        Simulation(
-            entities={"child": Entity(owner="missing")},
-        )
-    with pytest.raises(ValidationError, match="unknown entity"):
-        Simulation(
-            entities={"exg": Entity(arrows={"model1": "nonexistent"})},
-        )
+def test_simulation_rejects_bad_variants():
     with pytest.raises(ValidationError, match="itself"):
         Simulation(
-            entities={"package": Entity()},
             variants={"gwf-rcha": Variant(base="gwf-rcha", option="readasarrays")},
         )
     with pytest.raises(ValidationError, match="cannot itself be a variant"):
         Simulation(
-            entities={"package": Entity()},
             variants={
                 "gwf-rcha": Variant(base="gwf-rch", option="readasarrays"),
                 "gwf-rchb": Variant(base="gwf-rcha", option="readasarrays"),
@@ -173,7 +147,6 @@ def test_option_stage_validation():
 
 def test_logical_spec_rejects_non_layout_variant_option():
     sim = Simulation(
-        entities={"package": Entity()},
         variants={"gwf-rcha": Variant(base="gwf-rch", option="save_flows")},
     )
     roles = Roles(roles={})
@@ -184,7 +157,7 @@ def test_logical_spec_rejects_non_layout_variant_option():
 
 
 def test_validate_logical_detects_unmapped_option():
-    sim = Simulation(entities={"package": Entity()})
+    sim = Simulation()
     roles = Roles(roles={})
     opts = Options()
     spec = LogicalSpec(simulation=sim, roles=roles, options=opts)
@@ -207,7 +180,7 @@ def test_validate_logical_detects_unmapped_option():
 
 
 def test_validate_logical_detects_unknown_option_component():
-    sim = Simulation(entities={"package": Entity()})
+    sim = Simulation()
     roles = Roles(roles={})
     opts = Options(components={"gwf-missing": {"foo": Option(label="logical")}})
     spec = LogicalSpec(simulation=sim, roles=roles, options=opts)
@@ -216,17 +189,8 @@ def test_validate_logical_detects_unknown_option_component():
     assert [i.check for i in issues] == ["option_component"]
 
 
-def test_validate_logical_detects_bad_role_and_hosts():
-    sim = Simulation(
-        entities={
-            "simulation": Entity(singleton=True),
-            "exchange": Entity(
-                owner="simulation",
-                arrows={"model1": "model", "model2": "model"},
-            ),
-            "model": Entity(owner="simulation", key="name"),
-        }
-    )
+def test_validate_logical_detects_bad_role():
+    sim = Simulation()
     opts = Options(common={"mover": Option(label="logical")})
     roles = Roles(
         roles={
@@ -244,10 +208,7 @@ def test_validate_logical_detects_bad_role_and_hosts():
         direction="in",
         mode_keyword=False,
         component="exchange",
-        hosts={
-            "model1": "exgmnamea",
-            "undeclared_attr": "exgmnamea",
-        },
+        hosts={"model1": "exgmnamea"},
     )
     sim_nam = FileSimulation(
         name="sim-nam",
@@ -276,4 +237,3 @@ def test_validate_logical_detects_bad_role_and_hosts():
     checks = {i.check for i in issues}
     assert "role_gate" in checks
     assert "role_bound" in checks
-    assert "hosts_entity_attr" in checks
