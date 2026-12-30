@@ -75,6 +75,8 @@ def test_logical_queries_across_corpus(logical_spec: LogicalSpec, file_specs: Mf
     assert logical_spec.variant_family("gwf-rcha") == {"gwf-rch", "gwf-rcha"}
     assert logical_spec.variant_family("gwf-rch") == {"gwf-rch", "gwf-rcha"}
     assert logical_spec.classify_option("gwf-rcha", "readasarrays").label == "layout"
+    assert not logical_spec.classify_option("gwf-rcha", "readasarrays").affects_values
+    assert logical_spec.classify_option("gwf-npf", "k22overk").affects_values
     assert "layer_array_bound" in logical_spec.roles.roles_for("gwf-rcha")
     assert "bound" in logical_spec.roles.roles_for("gwf-rch")
     assert "bound" not in logical_spec.roles.roles_for("gwf-rcha")
@@ -122,10 +124,7 @@ def test_role_implementation_validation():
         RoleImplementation(path="not_a_path")
 
 
-def test_option_stage_validation():
-    with pytest.raises(ValidationError, match="run"):
-        Option(label="layout", stage="run")
-
+def test_option_resolution():
     cat = Options(
         common={"save_flows": Option(label="directive")},
         components={

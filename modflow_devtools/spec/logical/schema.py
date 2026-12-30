@@ -16,8 +16,6 @@ _IDENT_RE = re.compile(r"^[A-Za-z_]\w*$")
 _DEFAULT_DATA_DIR = Path(__file__).parent
 
 OptionLabel = Literal["logical", "layout", "directive", "mixed"]
-OptionAttribute = Literal["schema", "binding"]
-DerivationStage = Literal["none", "constant", "edit", "run"]
 RoleKeyKind = Literal["index", "pk", "ncpl_align"]
 
 
@@ -125,17 +123,9 @@ class Option(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     label: OptionLabel
-    attributes: tuple[OptionAttribute, ...] = ()
-    stage: DerivationStage = "none"
+    affects_values: bool = False
+    """Whether the option changes what stored values of other fields mean."""
     notes: str | None = None
-
-    @model_validator(mode="after")
-    def _validate_stage_and_attrs(self) -> Option:
-        if self.label == "layout" and self.stage == "run":
-            raise ValueError("Layout options cannot have 'run' derivation stage")
-        if len(set(self.attributes)) != len(self.attributes):
-            raise ValueError(f"Option attributes {self.attributes!r} contain duplicates")
-        return self
 
 
 class Options(BaseModel):

@@ -20,11 +20,9 @@ from modflow_devtools.spec.logical.constraints import (
 )
 from modflow_devtools.spec.logical.schema import (
     CURRENT_LOGICAL_VERSION,
-    DerivationStage,
     LogicalSpec,
     Model,
     Option,
-    OptionAttribute,
     OptionLabel,
     Options,
     Role,
@@ -44,11 +42,9 @@ __all__ = [
     "CURRENT_LOGICAL_VERSION",
     "DEFAULT_CONSTRAINTS_PATH",
     "STATIC_CATALOG_TABLES",
-    "DerivationStage",
     "LogicalSpec",
     "Model",
     "Option",
-    "OptionAttribute",
     "OptionLabel",
     "Options",
     "Role",
