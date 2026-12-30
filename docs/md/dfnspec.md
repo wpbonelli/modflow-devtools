@@ -2,12 +2,14 @@
 
 This document describes the MODFLOW 6 specification in `modflow_devtools.spec`. The specification separates the encoding-free logical model and constraints of a MODFLOW 6 simulation from how components are encoded in external files or runtime memory.
 
+It replaces the definition (DFN) file format described in the [MODFLOW 6 input specification language](https://modflow6.readthedocs.io/en/latest/_dev/dfn.html) guide. A DFN file lists the input variables of one component as flat attribute sets. The input-file format here keeps that per-component scope but nests blocks, records, unions, and lists, and the logical specification and runtime memory format hold what DFN files leave implicit or do not cover.
+
 - [Overview](#overview)
   - [Architecture](#architecture)
   - [Package layout and consumers](#package-layout-and-consumers)
   - [Versioning](#versioning)
 - [Logical specification](#logical-specification)
-  - [Simulation graph](#simulation-graph)
+  - [Simulation structure](#simulation-structure)
   - [Roles](#roles)
   - [Option catalog](#option-catalog)
   - [Relational constraints](#relational-constraints)
@@ -37,7 +39,7 @@ The specification separates MODFLOW 6 metadata into a logical specification and 
 
 | Part | Question | Location | Format |
 |---|---|---|---|
-| **Logical specification** | What is a simulation, and when is it valid? Entities, graph relationships, variants, roles, option classifications, and relational constraints. | `modflow_devtools/spec/logical/` | Declarative TOML and SQLite views (`constraints.sql`) |
+| **Logical specification** | What is a simulation, and when is it valid? Model types, variants, roles, option classifications, and relational constraints. | `modflow_devtools/spec/logical/` | Declarative TOML and SQLite views (`constraints.sql`) |
 | **Input-file format** | How are components serialized to MF6 ASCII and binary input files? | `modflow_devtools/spec/formats/mf6_files/` | Per-component TOML / JSON |
 | **Runtime memory format** | How does MF6 expose components in the Memory Manager and BMI? | `modflow_devtools/spec/formats/mf6_memory/` | Per-component TOML / JSON |
 | **NetCDF profile** | How are components serialized to CF/UGRID NetCDF files? | Reserved (`formats/mf6_netcdf/`) | Convention profile |
@@ -48,9 +50,9 @@ The specification separates MODFLOW 6 metadata into a logical specification and 
 modflow_devtools/spec/
 ├── registry.py               # Local and remote spec registries (split or legacy DFN bridge)
 ├── logical/
-│   ├── simulation.toml       # Top-level entity graph, model metadata, and variants
+│   ├── simulation.toml       # Model metadata and variants
 │   ├── roles.toml            # Cross-component role interfaces and implementations
-│   ├── options.toml          # Canonical option catalog (logical/layout/directive/mixed)
+│   ├── options.toml          # Option catalog (logical/layout/directive/mixed)
 │   ├── constraints.sql       # Cross-component SQLite STRICT tables, views, and rule_meta
 │   └── constraints.py        # Static catalog seeder, view validator, and evaluator
 └── formats/
@@ -66,40 +68,19 @@ Each downstream consumer reads only the parts it needs:
 
 ### Versioning
 
-Each specification (`logical/`, `formats/mf6_files/`, `formats/mf6_memory/`) tracks its own Semantic Versioning `schema_version` (`CURRENT_LOGICAL_VERSION`, `CURRENT_FILE_SPEC_VERSION`, `CURRENT_MEMORY_SPEC_VERSION`), starting at `0.1.0` and promoting to `1.0.0` when stable. These schema versions evolve independently of each other and of the `modflow-devtools` package version.
+The whole specification has one Semantic Versioning `schema_version` (`CURRENT_SPEC_VERSION`), starting at `0.1.0` and promoting to `1.0.0` when stable. It is independent of the `modflow-devtools` package version.
 
 ## Logical specification
 
-`modflow_devtools/spec/logical/` describes the encoding-free domain model and invariants of a MODFLOW 6 simulation. Rather than duplicating per-component field definitions, the logical specification defines the simulation-level entity graph and variant pairs, cross-component roles, the canonical option catalog, and relational constraints in `constraints.sql`. Components project directly from `formats/mf6_files/`, filtered by option labels.
+`modflow_devtools/spec/logical/` describes the encoding-free domain model and invariants of a MODFLOW 6 simulation. Rather than duplicating per-component field definitions, the logical specification defines model metadata and variant pairs, cross-component roles, the option catalog, and relational constraints in `constraints.sql`. Components project directly from `formats/mf6_files/`, filtered by option labels.
 
 Load specs through `LocalSpecRegistry(path)` or `RemoteSpecRegistry(release_id)` (`registry.logical()`, `registry.files()`, `registry.memory()`), which read native split directories directly and convert legacy `dfns` corpora on load. Load the bundled logical specification directly with `modflow_devtools.spec.load_logical()` and initialize a constraint database with `modflow_devtools.spec.create_constraint_db(logical, file_specs)`.
 
-### Simulation graph
+### Simulation structure
 
-`logical/simulation.toml` defines three top-level tables: `entities`, `models`, and `variants`.
+A simulation owns one temporal discretization, its models, exchanges, and solutions. An exchange refers to two models (`model1`, `model2`), and a solution to a set of models. A model or exchange owns packages, and a package may own utility files such as `utl-spc` or `utl-laktab`. MODFLOW 6 writes some attributes of a child component in its parent's file. For example, `sim-nam` records an exchange's two models. The input-file format marks those with [`hosts`](#file).
 
-Each entry in `[entities.<name>]` declares a node in the simulation graph:
-
-- `singleton`: `bool` (default `false`). Whether at most one instance exists within its owner.
-- `owner`: `string | [string]` (default `[]`). Valid owning entity types. Empty only for `simulation`.
-- `key`: `string | {column, scope} | null` (default `null`). Primary identifier of the entity within its owner.
-- `arrows`: `{string: string}` (default `{}`). Typed references to other entities, either a single entity name (e.g., `model1 = "model"`) or a set target (`models = "set<model>"`).
-- `attrs`: `{string: string}` (default `{}`). Scalar logical attributes owned by the entity (e.g., `exchange_type = "string"`, `feature = "integer"`).
-- `description`: `string | null` (default `null`). Human-readable summary.
-
-The simulation graph contains nine entities: `simulation`, `tdis`, `model`, `exchange`, `solution`, `package`, `spc`, `table`, and `utility`. For example, `exchange` owns `model1` and `model2` arrows directly, even though MODFLOW 6 writes those two model names inside `sim-nam`:
-
-```toml
-[entities.exchange]
-owner = "simulation"
-attrs = { exchange_type = "string" }
-arrows = { model1 = "model", model2 = "model" }
-
-[entities.spc]
-owner = "package"
-attrs = { mixed = "bool" }
-arrows = { flow_package = "package" }
-```
+`logical/simulation.toml` defines two tables, `models` and `variants`.
 
 Each entry in `[models.<component>]` records logical model-type metadata (kept out of per-file `*-nam` input specs):
 
@@ -156,11 +137,10 @@ Resolution checks `[components.<component>]`, then `[components.<base>]` for var
   - `layout`: changes only how input data is encoded or stored, without changing the underlying model (e.g., `readasarrays`, `readarraygrid`, `k22overk`, `storagecoefficient`, `modelnames`, `local_xy`).
   - `directive`: controls output, diagnostics, or runtime I/O behavior without changing the physical solution (e.g., `print_input`, `save_flows`, `obs_filerecord`, `nogrb`).
   - `mixed`: changes both data encoding and numerical formulation (`head_based` in `gwf-csub`).
-- `attributes`: `["schema" | "binding", ...]` (default `[]`). Orthogonal structural flags: `schema` marks options that switch other fields on via `when` (e.g., `boundnames`, `surf_rate_specified`); `binding` marks options that attach child files or activate cross-component bindings (e.g., `mover`, `obs_filerecord`, `ts_filerecord`).
-- `stage`: `"none" | "constant" | "edit" | "run"` (default `"none"`). When a derived value controlled by this option can be resolved: `constant` (class-level), `edit` (static inputs available before running MF6, such as `k22overk` or `storagecoefficient`), or `run` (depends on simulated state, such as `local_z` or `auxmultname`). A `layout` option cannot have `stage = "run"`.
+- `affects_values`: `bool` (default `false`). Whether the option changes what stored values of other fields mean, as `k22overk` does for `k22` and `storagecoefficient` does for `ss`.
 - `notes`: `string | null` (default `null`).
 
-Tools use `options.toml` to separate logical model data from layout/directive encoding metadata (for example, placing `logical`/`mixed` options in xarray `Dataset.attrs` and `layout`/`directive` options in `Dataset.encoding`, or ignoring `directive` options when comparing models). A `layout` option whose `stage` is not `none` changes what stored values mean, as `k22overk` does for `k22`. A comparison must decode those values or compare the option too.
+Tools use `options.toml` to separate logical model data from layout/directive encoding metadata (for example, placing `logical`/`mixed` options in xarray `Dataset.attrs` and `layout`/`directive` options in `Dataset.encoding`, or ignoring `directive` options when comparing models). A comparison of two models must decode the values that an `affects_values` option changes, or compare the option too.
 
 ### Relational constraints
 
@@ -200,7 +180,7 @@ Each `err_*` / `warn_*` view has a matching row in `rule_meta(name, severity, ki
 `validate_logical(logical, file_specs)` and `check_logical_strict(logical, file_specs)` verify structural consistency between the logical specification and `formats/mf6_files/`:
 
 - Every non-`developmode` option field across all components exists in `logical/options.toml`.
-- Every `File.hosts` entry in `formats/mf6_files/` names a declared attribute, arrow, or key on the target entity in `simulation.toml` and a sibling column in the enclosing record.
+- Every model component has an entry in `[models]`, and its solution and discretizations exist.
 - Every `RoleImplementation` references an existing component, a valid local `block.field` primary key or visible dimension, and a valid `gate_option` on that component.
 - Every `[variants]` entry references existing base and variant components and a layout/mixed option accepted by the variant component.
 
@@ -225,7 +205,7 @@ A component definition has type `"simulation"`, `"model"`, or `"package"`.
   - A selector string or list of terms naming component types (`"simulation"`, `"model"`, `"package"`), subtypes (`"solution"`, `"exchange"`, `"stress"`, `"advanced"`, `"utility"`), or concrete component names (e.g., `"gwf-nam"`).
 - `ftype`: `string | null` (default `null`). File-type token in name files and file records (e.g., `"GWF6"`, `"DIS6"`, `"RCH6"`, `"GWF6-GWF6"`). Variants share their base component's token (`gwf-rch` and `gwf-rcha` both use `"RCH6"`; MF6 distinguishes them by `READASARRAYS`/`READARRAYGRID`). `null` only for `sim-nam`.
 - `developmode`: `bool` (default `false`). Marks unreleased components allowed only in develop-mode builds. If a model sets `developmode = true`, its exchanges and exclusive packages must also set it.
-- `schema_version`: `string | null` (default `CURRENT_FILE_SPEC_VERSION`). Input-file format schema version. All non-null versions in a loaded `Mf6FileSpecs` must agree.
+- `schema_version`: `string | null` (default `CURRENT_SPEC_VERSION`). Specification version. All non-null versions in a loaded `Mf6FileSpecs` must agree.
 - `dims`: `{string: InputDim} | null` (default `null`). Named parse-time dimensions resolvable from input fields. See [Dimensions](#dimensions).
 - `observations`: `{string: ObservationField} | null` (default `null`). Observation types accepted in an attached `utl-obs` file, keyed by lower-case observation type name. Each entry is an untagged field describing the ID (and optional ID2) tokens following the observation type.
 
@@ -325,7 +305,7 @@ Grid cell reference consisting of `ncelldim` 1-based integers (layer/row/column 
 
 - `model`: `"model1" | "model2" | null` (default `null`). Which model's grid determines `ncelldim`.
   - `null`: the component's own model.
-  - `"model1"` or `"model2"`: the first or second endpoint model of an exchange (`Exchange.model1` / `Exchange.model2` in `logical/simulation.toml`). Required on all cellids in exchange components and used by `gwf-gnc` (which maps both to the owning model when attached to a single model).
+  - `"model1"` or `"model2"`: the first or second endpoint model of an exchange. Required on all cellids in exchange components and used by `gwf-gnc` (which maps both to the owning model when attached to a single model).
 - `allow_zero`: `bool` (default `false`). Allows all-zero cellids to mean "no cell" (`gwf-sfr` `packagedata.cellid`, `gwf-gnc` `cellidsj`).
 
 ##### `file`
@@ -336,7 +316,7 @@ Path to an external input or output file. Leading keywords (such as `OBS6` or `T
 - `mode_keyword`: `bool` (default `true`). Whether `FILEIN` or `FILEOUT` precedes the path.
 - `component`: `string | [string] | null` (default `null`). Target component selector for input files (`direction = "in"`).
 - `component_ftype`: `string | null` (default `null`). Sibling `string` field naming the target component's `ftype` token (e.g., `mtype`, `exgtype`, `ftype`).
-- `hosts`: `{string: string} | null` (default `null`). Maps logical attribute or arrow names of the child entity (from `logical/simulation.toml`) to sibling columns serialized on this parent binding row:
+- `hosts`: `{string: string} | null` (default `null`). Maps attribute names of the child component to sibling columns serialized on this parent binding row:
 
 ```toml
 # sim-nam: Exchange.(model1, model2) serialized on the EXCHANGES row
@@ -444,7 +424,7 @@ All cross-component foreign keys, role-based keys (`mover_provider`, `mover_rece
 
 Each component with runtime memory metadata is stored as a standalone `Component` file (`<component>.toml`) with attributes:
 
-- `schema_version`: `string` (`CURRENT_MEMORY_SPEC_VERSION`).
+- `schema_version`: `string` (`CURRENT_SPEC_VERSION`).
 - `component`: `string`. Name of the corresponding input-file component (e.g., `"gwf-npf"`).
 - `runtime_dims`: `{string: RuntimeDim}` (default `{}`). Dimensions established only at runtime.
 - `variables`: `{string: Scalar | Array}` (default `{}`). Memory-managed variables keyed by lower-case variable name.
@@ -501,7 +481,7 @@ Separating the logical specification from format specifications rests on three s
 
 An **Interface Definition Language (IDL)** (such as Protocol Buffers or Kaitai Struct) describes the exact local wire layout of one file or API payload at a time: block names, keywords, token order, 1-based indices, and inline array shapes. That matches MODFLOW 6's input files and runtime memory buffers closely, which is why `formats/mf6_files/` and `formats/mf6_memory/` remain lean per-component IDLs.
 
-A MODFLOW 6 simulation as a whole, however, is not a tree of independent files. It is a small, fixed-depth **typed directed graph** (in categorical data modeling, an **Attributed C-Set** or **ACSet**, equivalent to a normalized relational schema): entities (`Simulation`, `Model`, `Exchange`, `Solution`, `Package`, `Spc`, `Table`) connected by typed foreign-key arrows (`model1`, `model2`, `flow_package`, `models`) and scalar attributes. Putting graph relationships in `logical/` lets every consumer navigate edges in any direction without copying parameters down the file-inclusion tree.
+A MODFLOW 6 simulation as a whole, however, is not a tree of independent files. It is a small, fixed-depth **typed directed graph** (in categorical data modeling, an **Attributed C-Set** or **ACSet**, equivalent to a normalized relational schema): entities (`Simulation`, `Model`, `Exchange`, `Solution`, `Package`, `Spc`, `Table`) connected by typed foreign-key arrows (`model1`, `model2`, `flow_package`, `models`) and scalar attributes. The logical specification follows that graph. It is small and fixed, so [Simulation structure](#simulation-structure) describes it in prose, `hosts` records where a file stores an edge, and `constraints.sql` holds the edges as tables that a consumer can navigate in any direction without copying parameters down the file-inclusion tree.
 
 ### Why parent-hosted fields (`hosts`) replace parameter passing
 
