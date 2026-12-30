@@ -2,7 +2,7 @@
 
 This is the MODFLOW 6 specification in `modflow_devtools.spec`. There is one file per component. The file says what the component is, what its input file looks like, and what it keeps in memory.
 
-It replaces the definition (DFN) file format described in the [MODFLOW 6 input specification language](https://modflow6.readthedocs.io/en/latest/_dev/dfn.html) guide. A DFN file lists a component's input variables as flat attribute sets and leaves the structure to the reader. Here the blocks, records, unions and lists are nested as they appear in the input file, and the logical and runtime memory information is written down next to them.
+It replaces the definition (DFN) file format described in the [MODFLOW 6 input specification language](https://modflow6.readthedocs.io/en/latest/_dev/dfn.html) guide. A DFN file lists a component's input variables as flat attribute sets. Here the blocks, records, unions and lists are nested as they appear in the input file, and the logical and runtime memory information is written down next to them.
 
 The module is experimental. It can change without notice until version 2.x, and it warns on import. To silence the warning:
 
@@ -36,7 +36,7 @@ warnings.filterwarnings("ignore", message=".*modflow_devtools.spec.*experimental
 
 A MODFLOW 6 simulation is a set of components: a root simulation, a temporal discretization (TDIS), hydrologic process models, exchanges between models, numerical solutions, packages, and utility files.
 
-The input does not map one-to-one onto the concepts. Areal recharge can be written as a list-based package (`gwf-rch`) or a layer-array package (`gwf-rcha`). An exchange's two models are named in `sim-nam`, not in the exchange file. The specification has to say so in both cases.
+The input does not map one-to-one onto the concepts. Areal recharge can be written as a list-based package (`gwf-rch`) or a layer-array package (`gwf-rcha`). An exchange's two models are named in `sim-nam`, not in the exchange file.
 
 ### Layout and consumers
 
@@ -143,7 +143,7 @@ Observations are not a role. Which observations a component accepts is read from
 
 MODFLOW 6 has rules that span components. An exchange's models must exist and be of the right types. A mover's providers and receivers must be packages with `MOVER` set. SSM must name packages of the flow model. An observation must use a type and ID form its target supports.
 
-The specification does not state these rules. Each consumer checks the ones it cares about against its own representation of a simulation. MODFLOW 6 checks all of them when it reads the input, which is the check that counts.
+The specification does not state these rules. Each consumer checks the ones it cares about against its own representation of a simulation. MODFLOW 6 checks all of them when it reads the input.
 
 What the specification does supply is the data those checks read: the solution and discretization types on each model, the roles on each component, local `pk` and `fk` columns, `File.hosts`, and the `[observations]` forms.
 
@@ -170,7 +170,7 @@ A block is optional if and only if all of its fields are optional. This is not d
   - `"replace"`: a block replaces everything from the block before it (list-based stress packages, `gwf-hfb`, `gwf-csub`, `gwf-mvr`, `prt-prp`, output control).
   - `"per_array"`: a block updates only the arrays it names (`READASARRAYS` and `READARRAYGRID` packages).
   - `"per_setting"`: a block updates only the settings or rows it names (advanced packages, `utl-spc`, `utl-tvk`, `utl-tvs`, `*-sto`).
-- `empty_clears`: `bool`. Whether an empty block (`BEGIN PERIOD k` / `END PERIOD`) clears what is active. `true` for `"replace"` blocks and for `READARRAYGRID` packages. `false` for `"none"`, `"per_setting"`, and `READASARRAYS` packages. The two array forms disagree, and the specification records the disagreement.
+- `empty_clears`: `bool`. Whether an empty block (`BEGIN PERIOD k` / `END PERIOD`) clears what is active. `true` for `"replace"` blocks and for `READARRAYGRID` packages. `false` for `"none"`, `"per_setting"`, and `READASARRAYS` packages.
 
 When a repeating period block holds a single list, the list is named `stress_period_data`.
 
@@ -281,7 +281,7 @@ An array of one scalar type.
 - `fk`: `ForeignKey | null`. A local `block.field` reference, for integer or string arrays.
 - `model`, `allow_zero`: valid when `dtype = "cellid"`. They apply to each element.
 
-An array inside a record whose length varies by row must be the last field of the record. Otherwise nobody can tell where it ends.
+An array inside a record whose length varies by row must be the last field of the record.
 
 ##### `record`
 
@@ -313,7 +313,7 @@ Every top-level field of an `options` block states what kind of option it is:
   - `mixed`: changes both the encoding and the formulation. There is one, `head_based` in `gwf-csub`.
 - `affects_values`: `bool`. The option changes what the stored values of other fields mean. `k22overk` does this to `k22`. `storagecoefficient` does it to `ss`.
 
-`spec.option(component, option)` reads the classification off the field. An option shared by many components, such as `save_flows` or `print_input`, repeats its label in each. This is repetitive. It also means a component file can be read without opening another.
+`spec.option(component, option)` reads the classification off the field. An option shared by many components, such as `save_flows` or `print_input`, repeats its label in each, so a component file can be read without opening another.
 
 ```toml
 [blocks.options.fields.k22overk]
@@ -324,11 +324,11 @@ label = "layout"
 affects_values = true
 ```
 
-Three classifications invite argument:
+Some classifications of shared options are not obvious:
 
 - `ts_filerecord` and `tas_filerecord` are `logical` with `affects_values`, not `layout`. Time series interpolate within a stress period. Period data cannot say the same thing without changing TDIS.
 - `auxmultname` is `logical` with `affects_values`. MODFLOW 6 multiplies the bound value by the current auxiliary value every time it uses it, and the auxiliary value may come from a time series. The multiplier is part of the model.
-- `readasarrays` and `readarraygrid` are `layout`. The list and array packages hold the same data in memory. The conversion is still not free: a list with two entries in one cell column has no array form, and the array forms have no boundnames.
+- `readasarrays` and `readarraygrid` are `layout`. The list and array packages hold the same data in memory. But a list with two entries in one cell column has no array form, and the array forms have no boundnames.
 
 Tools use the labels to keep the model apart from the way it happens to be written down. A tool built on xarray can put `logical` and `mixed` options in `Dataset.attrs` and `layout` and `directive` options in `Dataset.encoding`. A comparison of two models may ignore `directive` options. It may not ignore an `affects_values` option: either decode the values the option changes, or compare the option too.
 
@@ -429,7 +429,7 @@ Loading a `Spec` checks each component by itself. A top-level `options` field wi
 
 MODFLOW 6 owns the logical metadata, the input layout and the runtime memory, and releases them together. Nearly all of it is per-component and refers to fields, dimensions and options of the same component. So it goes in one file, in separate sections. A change to a package is a change to one file.
 
-Option labels and roles are written out in every component that has them. A shared table would be shorter. It would also be a second place to look and a second thing to keep in step.
+Option labels and roles are written out in every component that has them. Reading them needs no other file.
 
 ### Why `hosts` and not parameter passing
 
@@ -445,4 +445,4 @@ The cross-component rules are joins over models, exchanges, solutions, packages,
 
 `gwf-rch` and `gwf-rcha`, or `gwf-wel` and `gwf-welg`, are two encodings of one package. Going from the list form to the array form does not always work. For `gwf-rcha` it needs at most one recharge entry per cell column per stress period, no `BOUNDNAMES`, and a layered DIS or DISV grid.
 
-Each of the eight variant packages records `variant = { base = ..., option = ... }`. Validators and conversion tools use it to find the shared logical fields, and nobody has to maintain the same schema twice.
+Each of the eight variant packages records `variant = { base = ..., option = ... }`. Validators and conversion tools use it to find the shared logical fields without duplicating component schemas.
