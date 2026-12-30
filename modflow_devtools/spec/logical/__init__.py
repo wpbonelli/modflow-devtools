@@ -1,23 +1,6 @@
-"""Logical specification and SQLite relational constraints for MODFLOW 6."""
+"""Logical specification for MODFLOW 6."""
 
 from modflow_devtools.spec._common import ValidationIssue
-from modflow_devtools.spec.logical.constraints import (
-    DEFAULT_CONSTRAINTS_PATH,
-    STATIC_CATALOG_TABLES,
-    RuleMeta,
-    RuleViolation,
-    Severity,
-    ViewDiagnostic,
-    build_static_catalog,
-    check_constraints_strict,
-    create_constraint_db,
-    diagnose_constraints,
-    evaluate_constraints,
-    export_constraints_sql,
-    load_constraints_sql,
-    seed_static_catalog,
-    validate_constraints,
-)
 from modflow_devtools.spec.logical.schema import (
     LogicalSpec,
     Model,
@@ -38,8 +21,6 @@ from modflow_devtools.spec.logical.validate import (
 )
 
 __all__ = [
-    "DEFAULT_CONSTRAINTS_PATH",
-    "STATIC_CATALOG_TABLES",
     "LogicalSpec",
     "Model",
     "Option",
@@ -49,23 +30,10 @@ __all__ = [
     "RoleImplementation",
     "RoleKeyKind",
     "Roles",
-    "RuleMeta",
-    "RuleViolation",
-    "Severity",
     "Simulation",
     "ValidationIssue",
     "Variant",
-    "ViewDiagnostic",
-    "build_static_catalog",
-    "check_constraints_strict",
     "check_logical_strict",
-    "create_constraint_db",
-    "diagnose_constraints",
-    "evaluate_constraints",
-    "export_constraints_sql",
-    "load_constraints_sql",
     "load_logical",
-    "seed_static_catalog",
-    "validate_constraints",
     "validate_logical",
 ]

@@ -1,4 +1,4 @@
-"""MODFLOW 6 specification (logical model, constraints, and format IDLs)."""
+"""MODFLOW 6 specification (logical model and format IDLs)."""
 
 import warnings
 
@@ -13,18 +13,8 @@ from modflow_devtools.spec.formats import (
 )
 from modflow_devtools.spec.logical import (
     LogicalSpec,
-    RuleMeta,
-    RuleViolation,
-    ViewDiagnostic,
-    check_constraints_strict,
     check_logical_strict,
-    create_constraint_db,
-    diagnose_constraints,
-    evaluate_constraints,
-    export_constraints_sql,
-    load_constraints_sql,
     load_logical,
-    validate_constraints,
     validate_logical,
 )
 from modflow_devtools.spec.registry import (
@@ -51,23 +41,13 @@ __all__ = [
     "Mf6FileSpecs",
     "Mf6MemorySpecs",
     "RemoteSpecRegistry",
-    "RuleMeta",
-    "RuleViolation",
     "SpecRegistry",
     "ValidationIssue",
-    "ViewDiagnostic",
-    "check_constraints_strict",
     "check_logical_strict",
     "check_memory_strict",
     "convert_dfns",
     "convert_memory_dfns",
-    "create_constraint_db",
-    "diagnose_constraints",
-    "evaluate_constraints",
-    "export_constraints_sql",
-    "load_constraints_sql",
     "load_logical",
-    "validate_constraints",
     "validate_logical",
     "validate_memory",
 ]

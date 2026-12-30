@@ -175,7 +175,7 @@ class ForeignKey(BaseModel):
         if len(parts) != 2 or not all(_IDENT_RE.match(p) for p in parts):
             raise ValueError(
                 f"fk path {v!r} must be a local 'block.field' path "
-                "(cross-component references belong in logical constraint rules)"
+                "(the file spec holds no references to other components)"
             )
         return v
 

@@ -1,6 +1,6 @@
 # MODFLOW 6 specification
 
-This document describes the MODFLOW 6 specification in `modflow_devtools.spec`. The specification separates the encoding-free logical model and constraints of a MODFLOW 6 simulation from how components are encoded in external files or runtime memory.
+This document describes the MODFLOW 6 specification in `modflow_devtools.spec`. The specification separates the encoding-free logical model of a MODFLOW 6 simulation from how components are encoded in external files or runtime memory.
 
 It replaces the definition (DFN) file format described in the [MODFLOW 6 input specification language](https://modflow6.readthedocs.io/en/latest/_dev/dfn.html) guide. A DFN file lists the input variables of one component as flat attribute sets. The input-file format here keeps that per-component scope but nests blocks, records, unions, and lists, and the logical specification and runtime memory format hold what DFN files leave implicit or do not cover.
 
@@ -19,7 +19,7 @@ warnings.filterwarnings("ignore", message=".*modflow_devtools.spec.*experimental
   - [Simulation structure](#simulation-structure)
   - [Roles](#roles)
   - [Option catalog](#option-catalog)
-  - [Relational constraints](#relational-constraints)
+  - [Cross-component rules](#cross-component-rules)
   - [Validation](#validation)
 - [Input-file format](#input-file-format)
   - [Components](#components)
@@ -46,7 +46,7 @@ The specification separates MODFLOW 6 metadata into a logical specification and 
 
 | Part | Question | Location | Format |
 |---|---|---|---|
-| **Logical specification** | What is a simulation, and when is it valid? Model types, variants, roles, option classifications, and relational constraints. | `modflow_devtools/spec/logical/` | Declarative TOML and SQLite views (`constraints.sql`) |
+| **Logical specification** | What is a simulation? Model types, variants, roles, and option classifications. | `modflow_devtools/spec/logical/` | Declarative TOML |
 | **Input-file format** | How are components serialized to MF6 ASCII and binary input files? | `modflow_devtools/spec/formats/mf6_files/` | Per-component TOML / JSON |
 | **Runtime memory format** | How does MF6 expose components in the Memory Manager and BMI? | `modflow_devtools/spec/formats/mf6_memory/` | Per-component TOML / JSON |
 | **NetCDF profile** | How are components serialized to CF/UGRID NetCDF files? | Reserved (`formats/mf6_netcdf/`) | Convention profile |
@@ -59,9 +59,7 @@ modflow_devtools/spec/
 ├── logical/
 │   ├── simulation.toml       # Model metadata and variants
 │   ├── roles.toml            # Cross-component role interfaces and implementations
-│   ├── options.toml          # Option catalog (logical/layout/directive/mixed)
-│   ├── constraints.sql       # Cross-component SQLite STRICT tables, views, and rule_meta
-│   └── constraints.py        # Static catalog seeder, view validator, and evaluator
+│   └── options.toml          # Option catalog (logical/layout/directive/mixed)
 └── formats/
     ├── mf6_files/            # Lean per-file input IDL + schema.json
     └── mf6_memory/           # Decoupled runtime memory IDL + schema.json
@@ -71,7 +69,7 @@ Each downstream consumer reads only the parts it needs:
 
 - **MODFLOW 6 (`mf6ivar`, IDM)** reads `formats/mf6_files/`. Input parsing, Fortran IDM tables, and input-guide templates do not carry cross-component validation rules or runtime API catalogs.
 - **`modflowapi` and BMI/XMI clients** read `formats/mf6_memory/` together with `logical/`. For every runtime variable, a client can determine whether it is safe to write, when MF6 overwrites it, what logical quantity it represents, and whether an active layout option changes its interpretation.
-- **FloPy 4 and standalone validators** read both `logical/` and `formats/mf6_files/`: the input-file IDL for parsing, writing, and code generation; the logical model for object-model relations, xarray encoding separation, and layout conversions (`RCH` / `RCHA`, `WEL` / `WELG`); and the SQLite constraint views for cross-component validation.
+- **FloPy 4 and standalone validators** read both `logical/` and `formats/mf6_files/`: the input-file IDL for parsing, writing, and code generation; the logical model for object-model relations, xarray encoding separation, and layout conversions (`RCH` / `RCHA`, `WEL` / `WELG`); and the roles and model metadata for their own cross-component checks.
 
 ### Versioning
 
@@ -79,9 +77,9 @@ The whole specification has one Semantic Versioning `schema_version` (`CURRENT_S
 
 ## Logical specification
 
-`modflow_devtools/spec/logical/` describes the encoding-free domain model and invariants of a MODFLOW 6 simulation. Rather than duplicating per-component field definitions, the logical specification defines model metadata and variant pairs, cross-component roles, the option catalog, and relational constraints in `constraints.sql`. Components project directly from `formats/mf6_files/`, filtered by option labels.
+`modflow_devtools/spec/logical/` describes the encoding-free domain model and invariants of a MODFLOW 6 simulation. Rather than duplicating per-component field definitions, the logical specification defines model metadata and variant pairs, cross-component roles, and the option catalog. Components project directly from `formats/mf6_files/`, filtered by option labels.
 
-Load specs through `LocalSpecRegistry(path)` or `RemoteSpecRegistry(release_id)` (`registry.logical()`, `registry.files()`, `registry.memory()`), which read native split directories directly and convert legacy `dfns` corpora on load. Load the bundled logical specification directly with `modflow_devtools.spec.load_logical()` and initialize a constraint database with `modflow_devtools.spec.create_constraint_db(logical, file_specs)`.
+Load specs through `LocalSpecRegistry(path)` or `RemoteSpecRegistry(release_id)` (`registry.logical()`, `registry.files()`, `registry.memory()`), which read native split directories directly and convert legacy `dfns` corpora on load. Load the bundled logical specification directly with `modflow_devtools.spec.load_logical()`.
 
 ### Simulation structure
 
@@ -149,38 +147,11 @@ Resolution checks `[components.<component>]`, then `[components.<base>]` for var
 
 Tools use `options.toml` to separate logical model data from layout/directive encoding metadata (for example, placing `logical`/`mixed` options in xarray `Dataset.attrs` and `layout`/`directive` options in `Dataset.encoding`, or ignoring `directive` options when comparing models). A comparison of two models must decode the values that an `affects_values` option changes, or compare the option too.
 
-### Relational constraints
+### Cross-component rules
 
-`logical/constraints.sql` expresses cross-component relations and simulation-wide invariants directly as SQLite `STRICT` tables (with `COLLATE NOCASE` on text columns), derived views, violation views (`err_*` and `warn_*`), and a `rule_meta` metadata table. Cell-level array checks (such as cell elevations or active-domain masking) stay out of row-wise SQLite tables and belong in vectorized array validators.
+MODFLOW 6 has rules that involve more than one component: an exchange's models must exist and have the right types, a mover's providers and receivers must be packages with `MOVER` set, SSM must name packages of the flow model, an observation must use a type and ID form its target supports. The specification does not state these rules. Each consumer checks the ones it needs against its own representation of a simulation, and MODFLOW 6 checks them all when it reads the input.
 
-#### Base tables and derived views
-
-`constraints.sql` defines two groups of base tables:
-
-- **Spec-derived static catalog tables** (seeded by `build_static_catalog(logical, file_specs)`): `model_spec`, `model_dis_type`, `exchange_spec`, `role_impl` (including `bound_dim`), `obs_form`, and `apt_component`.
-- **Simulation instance tables** (populated by a simulation loader): `tdis_period`, `model`, `exchange`, `solution`, `solution_model`, `package`, `spc`, `pkg_option`, `pkg_dim`, `pkg_aux`, `pkg_boundname`, `role_key` (explicit PK IDs for `source_kind = 'path'` roles only; `source_kind = 'bound'` roles are range-checked against `pkg_dim`), `mvr_pkg`, `mvr_period`, `ssm_source`, `ssm_fileinput`, `spc_entry`, `hpc_partition`, `cxs_ref`, `cxs_section`, `obs_entry`, `model_grid_dim`, and `sfr_conn`.
-
-From these base tables, `constraints.sql` derives reusable graph views:
-
-- `flow_model(tm, fm)`: pairs a transport model `tm` with its flow model `fm` via `exg-gwfgwt` or `exg-gwfgwe`.
-- `exchange_model(exg, m)`: either endpoint model of an exchange.
-- `mvr_model(mvr_owner, m)`: models visible to a mover (the owning model, or both models of an owning exchange).
-- `plays_role(owner, p, role)` and `mover_enabled(m, p)`: dynamic role membership checked against `role_impl` and `pkg_option`.
-- `apt_target_flow_pkg(tm, p, ptype, fp)` and `apt_paired(tm, fp)`: advanced transport package flow targets and pairings.
-- `sfr_reaches(m, p, a, b)`: transitive downstream reachability in SFR networks via a `WITH RECURSIVE` CTE.
-
-Violation views check simulation graph integrity, SSM/SPC pairing and mutual exclusion, MVR package/mover/provider/receiver validity (using range checks against `pkg_dim` for bounded roles and `role_key` for path-based roles), all `utl-obs` target/type/ID/boundname checks, option coherence (such as NPF `PERCHED` with `NEWTON`, excluding `DEV_NO_NEWTON`), package co-occurrence (`MVR` with `MVT`/`MVE`, `LKT`/`SFT`/`MWT`/`UZT` with their flow counterparts, exchange grid agreement), and SFR reach reciprocity and acyclicity.
-
-#### Rule metadata and Python helpers
-
-Each `err_*` / `warn_*` view has a matching row in `rule_meta(name, severity, kind, message)`, where `severity` is `'error'` or `'warning'`, `kind` is a constraint category tag, and `message` is a format template whose `{col}` placeholders reference the view's output columns:
-
-- `load_constraints_sql()` reads `logical/constraints.sql`.
-- `build_static_catalog(logical, file_specs)` derives static catalog rows from `logical/` and `formats/mf6_files/`.
-- `create_constraint_db(logical, file_specs)` initializes a SQLite database with `constraints.sql` and seeded static catalog tables.
-- `export_constraints_sql(logical, file_specs)` produces a single standalone `.sql` script (including static `INSERT` statements) for non-Python consumers.
-- `validate_constraints(sql, logical=..., file_specs=...)` / `check_constraints_strict(...)` execute `constraints.sql` in memory, verify static catalog seeding, run `SELECT * FROM <view> LIMIT 0` on every view, check that component and option names in the SQL exist in `file_specs`, and check `rule_meta` coverage, severities, and `{col}` placeholders.
-- `evaluate_constraints(conn)` queries every registered violation view and returns typed `RuleViolation` records; `diagnose_constraints(conn)` reports firing counts and dynamic base-table coverage per view.
+The specification supplies the data such checks read: the solution type and discretization types of each model type (`simulation.toml`), the packages that implement each role and where their keys are (`roles.toml`), local `pk` and `fk` columns, and `[observations]` forms (`formats/mf6_files/`).
 
 ### Validation
 
@@ -415,7 +386,7 @@ A shape element may be prefixed with `<`, `<=`, `>`, or `>=` (e.g., `"<=maxbound
   - local path `"block.field"` (or `{path = "block.field", scope = "<column>"}`) targeting a local `pk` column or local string array (such as `"options.auxiliary"`);
   - local bound `"<=dim"` on an `integer` column with `index = true`, targeting 1-based row positions `1..dim` (such as `iexg` in exchange observations referencing `<=nexg`).
 
-All cross-component foreign keys, role-based keys (`mover_provider`, `mover_receiver`, `bound`), and simulation-graph rules live in `logical/roles.toml` and `logical/constraints.sql`.
+References to other components are not in the file spec. `logical/roles.toml` records role-based keys (`mover_provider`, `mover_receiver`, `bound`), and each consumer checks the references (see [Cross-component rules](#cross-component-rules)).
 
 ### JSON Schema and block rendering
 
@@ -488,7 +459,7 @@ Separating the logical specification from format specifications rests on three s
 
 An **Interface Definition Language (IDL)** (such as Protocol Buffers or Kaitai Struct) describes the exact local wire layout of one file or API payload at a time: block names, keywords, token order, 1-based indices, and inline array shapes. That matches MODFLOW 6's input files and runtime memory buffers closely, which is why `formats/mf6_files/` and `formats/mf6_memory/` remain lean per-component IDLs.
 
-A MODFLOW 6 simulation as a whole, however, is not a tree of independent files. It is a small, fixed-depth **typed directed graph** (in categorical data modeling, an **Attributed C-Set** or **ACSet**, equivalent to a normalized relational schema): entities (`Simulation`, `Model`, `Exchange`, `Solution`, `Package`, `Spc`, `Table`) connected by typed foreign-key arrows (`model1`, `model2`, `flow_package`, `models`) and scalar attributes. The logical specification follows that graph. It is small and fixed, so [Simulation structure](#simulation-structure) describes it in prose, `hosts` records where a file stores an edge, and `constraints.sql` holds the edges as tables that a consumer can navigate in any direction without copying parameters down the file-inclusion tree.
+A MODFLOW 6 simulation as a whole, however, is not a tree of independent files. It is a small, fixed-depth **typed directed graph** (in categorical data modeling, an **Attributed C-Set** or **ACSet**, equivalent to a normalized relational schema): entities (`Simulation`, `Model`, `Exchange`, `Solution`, `Package`, `Spc`, `Table`) connected by typed foreign-key arrows (`model1`, `model2`, `flow_package`, `models`) and scalar attributes. The logical specification follows that graph. It is small and fixed, so [Simulation structure](#simulation-structure) describes it in prose, and `hosts` records where a file stores an edge. A consumer holds the edges in its own object model, where it can follow them in either direction without copying parameters down the file-inclusion tree.
 
 ### Why parent-hosted fields (`hosts`) replace parameter passing
 
@@ -496,9 +467,9 @@ Earlier DFN prototypes modeled split-file attributes (such as `Exchange.(model1,
 
 `formats/mf6_files/` replaces `params`, `File.args`, and cross-component `ForeignKey` rules with a single serialization annotation: `File.hosts`, which states which logical attributes of a child entity are stored on its parent's binding row. Across all MODFLOW 6 components, the only cross-file facts needed at parse time are scoped dimensions (`nlay`, `nrow`, `ncol`, `ncpl`, `nodes`, `nper`), `ncelldim` for `cellid`s (`"model1"` / `"model2"` on the six two-model components), and the owning component's `[observations]` forms for `utl-obs`.
 
-### Why SQLite views for relational constraints
+### Why cross-component rules are left to consumers
 
-Cross-component validation in MODFLOW 6 is relational: joining models, exchanges, solutions, packages, options, roles, and observations, plus one graph-reachability check (SFR reach acyclicity via `WITH RECURSIVE`). Writing those checks directly as SQLite `STRICT` tables and views (`logical/constraints.sql`) keeps the specification executable in any language with SQLite bindings, avoids maintaining a custom rule compiler, supports standard SQL features such as `COALESCE` and aggregation when needed, and validates cleanly in CI by executing every view and checking `rule_meta` placeholders against SQLite's own schema metadata.
+Cross-component validation in MODFLOW 6 is relational: it joins models, exchanges, solutions, packages, options, roles, and observations, and has one graph-reachability check (SFR reach acyclicity). A shared, executable statement of the rules, in SQL or a rule language, needs every consumer to first copy its simulation into the rule engine's tables. That copying is most of the work and is specific to each consumer, while the rules themselves are short in any language once the simulation is at hand. The specification therefore shares the data the rules depend on and leaves the checks to each consumer.
 
 ### Partial lenses for multi-variant packages
 

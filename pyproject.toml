@@ -121,7 +121,6 @@ include = [
     "modflow_devtools/dfn/*.toml",
     "modflow_devtools/registry/*",
     "modflow_devtools/spec/**/*.toml",
-    "modflow_devtools/spec/**/*.sql",
     "modflow_devtools/spec/**/*.json",
 ]
 
