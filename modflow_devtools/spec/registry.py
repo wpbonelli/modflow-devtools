@@ -1,10 +1,4 @@
-"""Registries for loading MODFLOW 6 specifications from local or remote sources.
-
-Supports both native split specification directories (``mf6_files/``,
-``mf6_memory/``, and optional ``logical/``) and legacy ``modflow_devtools.dfns``
-corpora, converting legacy DFNs on load so downstream consumers only depend on
-``modflow_devtools.spec``.
-"""
+"""Registries for loading MODFLOW 6 specifications from local or remote sources."""
 
 from __future__ import annotations
 
@@ -143,8 +137,6 @@ def _resolve_logical_in_dir(root: Path | None, override: Path | None) -> Logical
 
 
 class SpecRegistry(BaseModel):
-    """Base registry providing access to logical, input-file, and memory specs."""
-
     model_config = ConfigDict(arbitrary_types_allowed=True)
 
     logical_path: Path | None = None
@@ -154,15 +146,12 @@ class SpecRegistry(BaseModel):
             object.__setattr__(self, "logical_path", self.logical_path.expanduser().resolve())
 
     def logical(self) -> LogicalSpec:
-        """Load the logical specification."""
         return _resolve_logical_in_dir(None, self.logical_path)
 
     def files(self) -> Mf6FileSpecs:
-        """Load input-file format specifications."""
         raise NotImplementedError
 
     def memory(self) -> Mf6MemorySpecs:
-        """Load runtime memory format specifications."""
         raise NotImplementedError
 
 
@@ -176,20 +165,17 @@ class LocalSpecRegistry(SpecRegistry):
         object.__setattr__(self, "path", self.path.expanduser().resolve())
 
     def logical(self) -> LogicalSpec:
-        """Load the logical spec from ``logical_path``, ``<path>/logical``, or bundled defaults."""
         return _resolve_logical_in_dir(self.path, self.logical_path)
 
     def files(self) -> Mf6FileSpecs:
-        """Load input-file specs from ``path``, converting legacy DFNs when present."""
         return _load_files_from_dir(self.path)
 
     def memory(self) -> Mf6MemorySpecs:
-        """Load runtime memory specs from ``path``, converting legacy DFNs when present."""
         return _load_memory_from_dir(self.path, self.logical())
 
 
 class RemoteSpecRegistry(SpecRegistry):
-    """Registry backed by a GitHub release (wrapping the cached DFN release store)."""
+    """Registry backed by a GitHub release."""
 
     release_id: str
     _dfn: Any = PrivateAttr(default=None)
@@ -221,19 +207,17 @@ class RemoteSpecRegistry(SpecRegistry):
 
     @property
     def cache_path(self) -> Path:
-        """Local cache directory for this release."""
         return self._dfn_registry().cache_path
 
     def latest_tag(self) -> str:
-        """Resolve the release tag (querying the GitHub API for ``@latest``)."""
+        """Resolve the release tag, querying GitHub for ``@latest``."""
         return self._dfn_registry().latest_tag()
 
     def cached_tag(self) -> str | None:
-        """Return the locally cached release tag without making a network request."""
+        """Return the cached release tag without network access."""
         return self._dfn_registry().cached_tag()
 
     def sync(self, force: bool = False) -> None:
-        """Download and extract release assets into the local cache."""
         self._dfn_registry().sync(force=force)
 
     def logical(self) -> LogicalSpec:
@@ -241,11 +225,9 @@ class RemoteSpecRegistry(SpecRegistry):
         return _resolve_logical_in_dir(self._cached_dir(), self.logical_path)
 
     def files(self) -> Mf6FileSpecs:
-        """Load input-file specs from the local cache, syncing first if uncached."""
         return _load_files_from_dir(self._resolve_cache_dir())
 
     def memory(self) -> Mf6MemorySpecs:
-        """Load runtime memory specs from the local cache, syncing first if uncached."""
         cache_dir = self._resolve_cache_dir()
         logical = _resolve_logical_in_dir(cache_dir, self.logical_path)
         return _load_memory_from_dir(cache_dir, logical)
@@ -256,7 +238,6 @@ class RemoteSpecRegistry(SpecRegistry):
         *ids: str,
         logical_path: str | PathLike[str] | None = None,
     ) -> dict[str, RemoteSpecRegistry]:
-        """Create registries from one or more ``owner/repo@tag`` release IDs."""
         lp = Path(logical_path) if logical_path is not None else None
         registries: dict[str, RemoteSpecRegistry] = {}
         for release_id in ids:
@@ -272,7 +253,6 @@ class RemoteSpecRegistry(SpecRegistry):
         path: str | PathLike[str],
         logical_path: str | PathLike[str] | None = None,
     ) -> dict[str, RemoteSpecRegistry]:
-        """Load registries from a TOML file listing ``releases``."""
         dfn_cls = _import_dfns_registry()
         lp = Path(logical_path) if logical_path is not None else None
         return {rid: cls(release_id=rid, logical_path=lp) for rid in dfn_cls.load(path)}
@@ -282,7 +262,6 @@ class RemoteSpecRegistry(SpecRegistry):
         cls,
         logical_path: str | PathLike[str] | None = None,
     ) -> dict[str, RemoteSpecRegistry]:
-        """Load registries from bundled release config and any user overlay config."""
         dfn_cls = _import_dfns_registry()
         lp = Path(logical_path) if logical_path is not None else None
         return {rid: cls(release_id=rid, logical_path=lp) for rid in dfn_cls.load_default()}

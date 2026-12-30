@@ -1,10 +1,4 @@
-"""Lean per-file encoding IDL for MODFLOW 6 input files.
-
-This schema describes only what is needed to parse, write, and render MODFLOW 6
-ASCII/binary input files (``mf6ivar``, IDM, and codec/codegen). Cross-component
-relations, role interfaces, model-level domain metadata, constraint rules, and
-runtime memory catalogs live in ``logical/`` and ``formats/mf6_memory/``.
-"""
+"""Per-file encoding schema for MODFLOW 6 input files."""
 
 from __future__ import annotations
 
@@ -59,8 +53,6 @@ PeriodPersistence = Literal["none", "replace", "per_array", "per_setting"]
 
 
 class InputFieldBase(BaseModel):
-    """Base model for all MODFLOW 6 input-file fields."""
-
     model_config = ConfigDict(extra="forbid")
 
     name: str
@@ -100,19 +92,16 @@ class InputFieldBase(BaseModel):
         return data
 
     def dump(self, *, strip_names: bool = True, **kwargs: Any) -> dict[str, Any]:
-        """Serialize this field to a dict, omitting ``name`` by default."""
         if strip_names:
             kwargs["context"] = {**(kwargs.get("context") or {}), "strip_names": True}
         return self.model_dump(**kwargs)
 
     def dump_json(self, *, strip_names: bool = True, **kwargs: Any) -> str:
-        """Serialize this field to JSON, omitting ``name`` by default."""
         if strip_names:
             kwargs["context"] = {**(kwargs.get("context") or {}), "strip_names": True}
         return self.model_dump_json(**kwargs)
 
     def render(self, *, inline: bool = False) -> str:
-        """Render this field as MF6IO-style template text."""
         return _render_field(cast("InputField", self), inline=inline)
 
 
@@ -138,7 +127,6 @@ class _DerivedTagged(InputFieldBase):
     def model_copy(
         self, *, update: Mapping[str, Any] | None = None, deep: bool = False
     ) -> _DerivedTagged:
-        """Return a copy with ``tagged`` re-derived from the copied structure."""
         if update and "tagged" in update:
             raise ValueError(
                 f"{type(self).__name__} {self.name!r}: tagged is derived, not settable"
@@ -149,8 +137,6 @@ class _DerivedTagged(InputFieldBase):
 
 
 class Keyword(_DerivedTagged):
-    """Keyword token in a MODFLOW 6 input file."""
-
     type: Literal["keyword"] = PydanticField(default="keyword", frozen=True)
     aliases: list[str] = []
 
@@ -159,8 +145,6 @@ class Keyword(_DerivedTagged):
 
 
 class PrimaryKey(BaseModel):
-    """Local primary key on a list item column, optionally scoped by a sibling column."""
-
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     scope: str | None = None
@@ -174,15 +158,7 @@ class PrimaryKey(BaseModel):
 
 
 class ForeignKey(BaseModel):
-    """Strictly local foreign key within the same component file.
-
-    Supports either:
-    - ``path`` (``"block.field"``) with an optional local ``scope`` sibling column;
-    - ``bound`` (``"<=dim"``), for positional 1-based indices bounded by a visible dimension.
-
-    Cross-component references, role key sets, and named rules belong in the
-    logical specification and constraints, not in the file-format IDL.
-    """
+    """Local foreign key within one component file (``block.field`` or ``<=dim``)."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
@@ -227,17 +203,14 @@ class ForeignKey(BaseModel):
 
     @property
     def simple(self) -> bool:
-        """Return whether this key serializes in shorthand string form."""
         return self.scope is None
 
     @property
     def block(self) -> str | None:
-        """Return the local target block name, or None for a bound key."""
         return self.path.split(".")[0] if self.path is not None else None
 
     @property
     def field(self) -> str | None:
-        """Return the local target field name, or None for a bound key."""
         return self.path.split(".")[1] if self.path is not None else None
 
 
@@ -276,8 +249,6 @@ FK = Annotated[
 
 
 class String(InputFieldBase):
-    """String field in a MODFLOW 6 input file."""
-
     type: Literal["string"] = PydanticField(default="string", frozen=True)
     valid: list[str] | None = None
     case_sensitive: bool = False
@@ -303,8 +274,6 @@ class String(InputFieldBase):
 
 
 class Integer(InputFieldBase):
-    """Integer field in a MODFLOW 6 input file."""
-
     type: Literal["integer"] = PydanticField(default="integer", frozen=True)
     valid: list[int] | None = None
     time_series: bool = False
@@ -323,23 +292,17 @@ class Integer(InputFieldBase):
 
 
 class Double(InputFieldBase):
-    """Floating-point scalar field in a MODFLOW 6 input file."""
-
     type: Literal["double"] = PydanticField(default="double", frozen=True)
     time_series: bool = False
 
 
 class CellID(InputFieldBase):
-    """Grid cell reference (1-based on disk, width ``ncelldim``)."""
-
     type: Literal["cellid"] = PydanticField(default="cellid", frozen=True)
     model: CellModel = None
     allow_zero: bool = False
 
 
 class File(InputFieldBase):
-    """Input or output file reference, optionally binding a child component."""
-
     type: Literal["file"] = PydanticField(default="file", frozen=True)
     direction: Literal["in", "out"]
     mode_keyword: bool = True
@@ -380,8 +343,6 @@ Scalar = Annotated[
 
 
 class Array(InputFieldBase):
-    """Array field in a MODFLOW 6 input file."""
-
     type: Literal["array"] = PydanticField(default="array", frozen=True)
     dtype: Literal["keyword", "integer", "double", "string", "cellid"]
     shape: list[str] = []
@@ -425,8 +386,6 @@ class Array(InputFieldBase):
 
 
 class Record(_DerivedTagged):
-    """Ordered sequence of fields on one logical input line."""
-
     type: Literal["record"] = PydanticField(default="record", frozen=True)
     fields: dict[str, Scalar | Array | Record | Union] = PydanticField(default_factory=dict)
 
@@ -444,13 +403,10 @@ class Record(_DerivedTagged):
 
     @property
     def children(self) -> dict[str, InputField]:
-        """Return child fields of this record."""
         return cast("dict[str, InputField]", self.fields)
 
 
 class Union(_DerivedTagged):
-    """Tagged union of alternative field forms."""
-
     type: Literal["union"] = PydanticField(default="union", frozen=True)
     arms: dict[str, Scalar | Array | Record] = PydanticField(default_factory=dict)
 
@@ -459,7 +415,6 @@ class Union(_DerivedTagged):
 
     @property
     def children(self) -> dict[str, InputField]:
-        """Return alternative arms of this union."""
         return cast("dict[str, InputField]", self.arms)
 
 
@@ -502,8 +457,6 @@ def _leading_tags(field: InputField, *, every_line: bool = False) -> list[str]:
 
 
 class List(_DerivedTagged):
-    """Repeating list of record or union entries within a block."""
-
     type: Literal["list"] = PydanticField(default="list", frozen=True)
     item: Record | Union
     shape: list[str] = []
@@ -513,7 +466,6 @@ class List(_DerivedTagged):
 
     @property
     def item_tags(self) -> list[str]:
-        """Return static leading keywords for this list's item type."""
         return _item_tags(self.item) or []
 
     @model_serializer(mode="wrap")
@@ -538,7 +490,6 @@ class List(_DerivedTagged):
 
     @property
     def children(self) -> dict[str, InputField]:
-        """Return child fields of the list's item."""
         return self.item.children
 
 
@@ -677,8 +628,6 @@ def _render_block(block: Block, indent: str = "  ", *, developmode: bool = False
 
 
 class InputDim(BaseModel):
-    """Named dimension resolvable from input fields at parse time."""
-
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     value: str
@@ -1013,8 +962,6 @@ def dim_input(
 
 
 class BlockHeader(BaseModel):
-    """Header field and persistence semantics for a repeating block."""
-
     model_config = ConfigDict(extra="forbid")
 
     field: InputField
@@ -1046,8 +993,6 @@ def _leads_with_address(item: InputField) -> bool:
 
 
 class Block(BaseModel):
-    """Named block inside a MODFLOW 6 input file."""
-
     model_config = ConfigDict(extra="forbid")
 
     name: str
@@ -1122,33 +1067,27 @@ class Block(BaseModel):
         return data
 
     def dump(self, *, strip_names: bool = True, **kwargs: Any) -> dict[str, Any]:
-        """Serialize this block to a dict, omitting ``name`` by default."""
         if strip_names:
             kwargs["context"] = {**(kwargs.get("context") or {}), "strip_names": True}
         return self.model_dump(**kwargs)
 
     def dump_json(self, *, strip_names: bool = True, **kwargs: Any) -> str:
-        """Serialize this block to JSON, omitting ``name`` by default."""
         if strip_names:
             kwargs["context"] = {**(kwargs.get("context") or {}), "strip_names": True}
         return self.model_dump_json(**kwargs)
 
     @property
     def optional(self) -> bool:
-        """Return whether every field in this block is optional."""
         return all(f.optional for f in self.fields.values())
 
     @property
     def repeats(self) -> bool:
-        """Return whether this block repeats via a header key."""
         return self.header is not None
 
     def render(self, *, developmode: bool = False) -> str:
-        """Render this block as MF6IO-style template text."""
         return _render_block(self, developmode=developmode)
 
     def get_fields(self, recurse: bool = False) -> OMD:
-        """Return fields keyed by name, including ``header``."""
         items: list[tuple[str, InputField]] = []
         _collect_fields(self.fields, items, recurse=recurse)
         if self.header is not None:
@@ -1163,8 +1102,6 @@ ObservationField = Annotated[
 
 
 class ComponentBase(BaseModel):
-    """Base input-file definition for one MODFLOW 6 component."""
-
     model_config = ConfigDict(extra="forbid")
 
     schema_version: str | None = CURRENT_FILE_SPEC_VERSION
@@ -1184,26 +1121,22 @@ class ComponentBase(BaseModel):
         return data
 
     def dump(self, *, strip_names: bool = True, **kwargs: Any) -> dict[str, Any]:
-        """Serialize this component to a dict, stripping redundant field names by default."""
         if strip_names:
             kwargs["context"] = {**(kwargs.get("context") or {}), "strip_names": True}
         return self.model_dump(**kwargs)
 
     def dump_json(self, *, strip_names: bool = True, **kwargs: Any) -> str:
-        """Serialize this component to JSON, stripping redundant field names by default."""
         if strip_names:
             kwargs["context"] = {**(kwargs.get("context") or {}), "strip_names": True}
         return self.model_dump_json(**kwargs)
 
     def get_fields(self, recurse: bool = False) -> OMD:
-        """Return all fields across all blocks keyed by name."""
         items: list[tuple[str, InputField]] = []
         for block in (self.blocks or {}).values():
             items.extend(block.get_fields(recurse=recurse).items(multi=True))
         return OMD(items)
 
     def get_block(self, field_name: str) -> Block | None:
-        """Return the first block containing top-level field or header ``field_name``."""
         for block in (self.blocks or {}).values():
             if block.fields.get(field_name) is not None or (
                 block.header is not None and block.header.field.name == field_name
@@ -1212,27 +1145,20 @@ class ComponentBase(BaseModel):
         return None
 
     def render(self, *, developmode: bool = False) -> str:
-        """Render all blocks of this component as MF6IO-style template text."""
         return "\n\n".join(
             _render_block(b, developmode=developmode) for b in (self.blocks or {}).values()
         )
 
 
 class Simulation(ComponentBase):
-    """Simulation name-file specification."""
-
     type: Literal["simulation"] = "simulation"
 
 
 class Model(ComponentBase):
-    """Model name-file specification (logical metadata lives in ``logical/``)."""
-
     type: Literal["model"] = "model"
 
 
 class Package(ComponentBase):
-    """Package, exchange, solution, or utility input-file specification."""
-
     type: Literal["package"] = "package"
     multi: bool = False
     subtype: Literal["solution", "exchange", "stress", "advanced", "utility"] | None = None
@@ -1376,8 +1302,6 @@ def _check_record_keys(
 
 
 def _validate_local_fks(component: ComponentBase, spec: Mf6FileSpecs) -> None:
-    """Validate strictly local ``fk`` references (local ``block.field`` or ``<=dim``)."""
-
     def _check_fk(field: InputField, fk: ForeignKey, visible: Mapping[str, InputField]) -> None:
         if fk.bound is not None:
             where = f"{component.name}: Field {field.name!r} fk bound={fk.bound!r}"
@@ -1458,7 +1382,6 @@ def _iter_files_with_context(
     *,
     record_siblings: Mapping[str, InputField] | None = None,
 ) -> Iterator[tuple[File, Mapping[str, InputField], Mapping[str, InputField]]]:
-    """Yield ``(file_field, direct_siblings, enclosing_record_siblings)``."""
     for field in fields.values():
         match field:
             case File():
@@ -1709,8 +1632,6 @@ def _to_toml_safe(value: Any) -> Any:
 
 
 class Mf6FileSpecs(BaseModel):
-    """Complete set of MODFLOW 6 input-file component specifications."""
-
     model_config = ConfigDict(extra="forbid")
 
     components: dict[str, Component] = PydanticField(default_factory=dict)
@@ -1718,7 +1639,6 @@ class Mf6FileSpecs(BaseModel):
     @computed_field  # type: ignore[prop-decorator]
     @property
     def schema_version(self) -> str:
-        """Return the schema version shared across all components."""
         for c in self.components.values():
             if c.schema_version is not None:
                 return c.schema_version
@@ -1726,21 +1646,19 @@ class Mf6FileSpecs(BaseModel):
 
     @property
     def root(self) -> Simulation | None:
-        """Return the root simulation component, or None if not present."""
         for c in self.components.values():
             if isinstance(c, Simulation):
                 return c
         return None
 
     def children(self, name: str) -> dict[str, Component]:
-        """Return components whose ``parent`` selector admits ``name``."""
         component = self.components[name]
         return {
             n: c for n, c in self.components.items() if n != name and admits(c.parent, component)
         }
 
     def ftype_family(self, token: str, context: str) -> list[str]:
-        """Return child component names under ``context`` sharing file type ``token``."""
+        """Child component names under ``context`` sharing file type ``token``."""
         token = token.upper()
         return sorted(n for n, c in self.children(context).items() if c.ftype == token)
 
@@ -1758,7 +1676,6 @@ class Mf6FileSpecs(BaseModel):
         return result
 
     def local_dims(self, component_name: str) -> set[str]:
-        """Return input dimension names declared directly on ``component_name``."""
         return set((self.components[component_name].dims or {}).keys())
 
     def dim_visible_to(
@@ -1767,7 +1684,7 @@ class Mf6FileSpecs(BaseModel):
         requester_name: str,
         scope: Literal["component", "model", "simulation"],
     ) -> bool:
-        """Return whether a dim with ``scope`` on ``provider_name`` reaches ``requester_name``."""
+        """Whether a dim with ``scope`` on ``provider_name`` reaches ``requester_name``."""
         if provider_name == requester_name:
             return True
         if scope == "simulation":
@@ -1780,7 +1697,6 @@ class Mf6FileSpecs(BaseModel):
         return _receives_from(req_model_parents, provider.parent, requester_name=requester_name)
 
     def input_dims(self, component_name: str) -> set[str]:
-        """Return all input dimension names visible to ``component_name``."""
         component = self.components[component_name]
         visible = set((component.dims or {}).keys())
         for cname, c in self.components.items():
@@ -1821,7 +1737,6 @@ class Mf6FileSpecs(BaseModel):
         return self
 
     def dump_dir(self, path: str | PathLike[str]) -> list[Path]:
-        """Write every component as a lean TOML file in ``path``."""
         out_dir = Path(path).expanduser().resolve()
         out_dir.mkdir(parents=True, exist_ok=True)
         written: list[Path] = []
@@ -1836,7 +1751,6 @@ class Mf6FileSpecs(BaseModel):
 
     @classmethod
     def load(cls, path: str | PathLike[str]) -> Mf6FileSpecs:
-        """Load a directory of input-file TOML or JSON component specs."""
         src = Path(path).expanduser().resolve()
         toml_paths = sorted(src.glob("*.toml"))
         json_paths = sorted(src.glob("*.json"))
@@ -1859,7 +1773,6 @@ class Mf6FileSpecs(BaseModel):
 
 
 def component_json_schema() -> dict[str, Any]:
-    """Return the JSON Schema for a single input-file component definition."""
     schema = TypeAdapter(Component).json_schema()
     return {
         "$schema": "https://json-schema.org/draft/2020-12/schema",

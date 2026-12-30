@@ -6,7 +6,6 @@
   "$defs": {
     "Array": {
       "additionalProperties": false,
-      "description": "Array field in a MODFLOW 6 input file.",
       "properties": {
         "name": {
           "title": "Name",
@@ -195,7 +194,6 @@
     },
     "Block": {
       "additionalProperties": false,
-      "description": "Named block inside a MODFLOW 6 input file.",
       "properties": {
         "name": {
           "title": "Name",
@@ -280,7 +278,6 @@
     },
     "BlockHeader": {
       "additionalProperties": false,
-      "description": "Header field and persistence semantics for a repeating block.",
       "properties": {
         "field": {
           "discriminator": {
@@ -357,7 +354,6 @@
     },
     "CellID": {
       "additionalProperties": false,
-      "description": "Grid cell reference (1-based on disk, width ``ncelldim``).",
       "properties": {
         "name": {
           "title": "Name",
@@ -489,7 +485,6 @@
     },
     "Double": {
       "additionalProperties": false,
-      "description": "Floating-point scalar field in a MODFLOW 6 input file.",
       "properties": {
         "name": {
           "title": "Name",
@@ -605,7 +600,6 @@
     },
     "File": {
       "additionalProperties": false,
-      "description": "Input or output file reference, optionally binding a child component.",
       "properties": {
         "name": {
           "title": "Name",
@@ -775,7 +769,7 @@
     },
     "ForeignKey": {
       "additionalProperties": false,
-      "description": "Strictly local foreign key within the same component file.\n\nSupports either:\n- ``path`` (``\"block.field\"``) with an optional local ``scope`` sibling column;\n- ``bound`` (``\"<=dim\"``), for positional 1-based indices bounded by a visible dimension.\n\nCross-component references, role key sets, and named rules belong in the\nlogical specification and constraints, not in the file-format IDL.",
+      "description": "Local foreign key within one component file (``block.field`` or ``<=dim``).",
       "properties": {
         "path": {
           "anyOf": [
@@ -819,7 +813,6 @@
     },
     "InputDim": {
       "additionalProperties": false,
-      "description": "Named dimension resolvable from input fields at parse time.",
       "properties": {
         "value": {
           "title": "Value",
@@ -844,7 +837,6 @@
     },
     "Integer": {
       "additionalProperties": false,
-      "description": "Integer field in a MODFLOW 6 input file.",
       "properties": {
         "name": {
           "title": "Name",
@@ -1021,7 +1013,6 @@
     },
     "Keyword": {
       "additionalProperties": false,
-      "description": "Keyword token in a MODFLOW 6 input file.",
       "properties": {
         "name": {
           "title": "Name",
@@ -1135,7 +1126,6 @@
     },
     "List": {
       "additionalProperties": false,
-      "description": "Repeating list of record or union entries within a block.",
       "properties": {
         "name": {
           "title": "Name",
@@ -1261,7 +1251,6 @@
     },
     "Model": {
       "additionalProperties": false,
-      "description": "Model name-file specification (logical metadata lives in ``logical/``).",
       "properties": {
         "schema_version": {
           "anyOf": [
@@ -1408,7 +1397,6 @@
     },
     "Package": {
       "additionalProperties": false,
-      "description": "Package, exchange, solution, or utility input-file specification.",
       "properties": {
         "schema_version": {
           "anyOf": [
@@ -1579,7 +1567,6 @@
     },
     "PrimaryKey": {
       "additionalProperties": false,
-      "description": "Local primary key on a list item column, optionally scoped by a sibling column.",
       "properties": {
         "scope": {
           "anyOf": [
@@ -1599,7 +1586,6 @@
     },
     "Record": {
       "additionalProperties": false,
-      "description": "Ordered sequence of fields on one logical input line.",
       "properties": {
         "name": {
           "title": "Name",
@@ -1755,7 +1741,6 @@
     },
     "Simulation": {
       "additionalProperties": false,
-      "description": "Simulation name-file specification.",
       "properties": {
         "schema_version": {
           "anyOf": [
@@ -1902,7 +1887,6 @@
     },
     "String": {
       "additionalProperties": false,
-      "description": "String field in a MODFLOW 6 input file.",
       "properties": {
         "name": {
           "title": "Name",
@@ -2071,7 +2055,6 @@
     },
     "Union": {
       "additionalProperties": false,
-      "description": "Tagged union of alternative field forms.",
       "properties": {
         "name": {
           "title": "Name",

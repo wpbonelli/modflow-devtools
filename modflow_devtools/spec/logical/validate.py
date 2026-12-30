@@ -1,4 +1,4 @@
-"""Static validator for the logical specification (`logical/`) against file-format IDLs."""
+"""Static validator for the logical specification against file-format IDLs."""
 
 from __future__ import annotations
 
@@ -15,8 +15,6 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True)
 class ValidationIssue:
-    """A single static specification validation failure."""
-
     check: str
     subject: str
     message: str
@@ -28,7 +26,6 @@ def _iter_files_in_records(
     record_siblings: Mapping[str, Any] | None = None,
     record_name: str = "",
 ) -> Iterator[tuple[str, Mapping[str, Any], Any]]:
-    """Yield ``(record_name, enclosing_record_siblings, file_field)`` for binding records."""
     for field in fields.values():
         ftype = getattr(field, "type", None)
         if ftype == "file" and record_siblings is not None:
@@ -68,7 +65,6 @@ def _iter_subfields(field: Any) -> Iterator[Any]:
 
 
 def _resolve_local_path(component: AnyComponent, path: str) -> Any | None:
-    """Resolve ``block.field`` to a list column or top-level field inside ``component``."""
     block_name, field_name = path.split(".")
     block = (component.blocks or {}).get(block_name)
     if block is None:
@@ -107,7 +103,7 @@ def _validate_options_coverage(spec: LogicalSpec, dfns: AnyFileSpecs) -> list[Va
         if opt_block is None:
             continue
         for opt_name in opt_block.fields:
-            if spec.option_spec(cname, opt_name) is None:
+            if spec.option(cname, opt_name) is None:
                 issues.append(
                     ValidationIssue(
                         check="option_coverage",
@@ -272,7 +268,6 @@ def _validate_variants(spec: LogicalSpec, dfns: AnyFileSpecs) -> list[Validation
 def _target_entities_for_file(
     file_field: Any, parent: AnyComponent, dfns: AnyFileSpecs
 ) -> set[str]:
-    """Infer the logical entity name(s) that a binding File field can target."""
     if file_field.component is None:
         return set()
     children = dfns.children(parent.name)
@@ -281,7 +276,6 @@ def _target_entities_for_file(
 
 
 def _validate_hosts(spec: LogicalSpec, dfns: AnyFileSpecs) -> list[ValidationIssue]:
-    """Validate ``File.hosts`` mappings against enclosing records and ``simulation.toml``."""
     issues: list[ValidationIssue] = []
     for cname, comp in sorted(dfns.components.items()):
         for bname, block in (comp.blocks or {}).items():
@@ -328,7 +322,6 @@ def _validate_hosts(spec: LogicalSpec, dfns: AnyFileSpecs) -> list[ValidationIss
 
 
 def _validate_cellid_models(spec: LogicalSpec, dfns: AnyFileSpecs) -> list[ValidationIssue]:
-    """Validate ``cellid.model`` against ``Exchange`` arrows in ``simulation.toml``."""
     if not isinstance(dfns, Mf6FileSpecs):
         return []
     exchange_entity = spec.simulation.entities.get("exchange")
@@ -382,7 +375,6 @@ def _validate_cellid_models(spec: LogicalSpec, dfns: AnyFileSpecs) -> list[Valid
 
 
 def validate_logical(spec: LogicalSpec, dfns: AnyFileSpecs | None = None) -> list[ValidationIssue]:
-    """Validate ``spec`` statically, including checks against ``dfns`` if provided."""
     issues: list[ValidationIssue] = []
     if dfns is None:
         return issues
@@ -396,7 +388,6 @@ def validate_logical(spec: LogicalSpec, dfns: AnyFileSpecs | None = None) -> lis
 
 
 def check_logical_strict(spec: LogicalSpec, dfns: AnyFileSpecs | None = None) -> None:
-    """Raise ``ValueError`` if ``validate_logical`` reports any issues."""
     issues = validate_logical(spec, dfns)
     if issues:
         lines = [f"- [{i.check}] {i.subject}: {i.message}" for i in issues]

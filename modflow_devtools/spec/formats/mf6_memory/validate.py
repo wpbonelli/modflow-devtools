@@ -1,4 +1,4 @@
-"""Static validator for runtime memory specifications (``formats/mf6_memory/``)."""
+"""Static validator for runtime memory specifications."""
 
 from __future__ import annotations
 
@@ -24,7 +24,6 @@ def _contains_field(node: Any, target: str) -> bool:
 
 
 def _locate_option_name(comp: Component, field_name: str) -> str | None:
-    """Return the enclosing top-level option name if ``field_name`` lives in ``options``."""
     opt_block = (comp.blocks or {}).get("options")
     if opt_block is None:
         return None
@@ -39,7 +38,6 @@ def _valid_logical_sources(
     file_specs: Mf6FileSpecs,
     logical: LogicalSpec,
 ) -> set[str]:
-    """Return valid ``logical_source`` names for ``cname`` across logical and file specs."""
     comp = file_specs.components[cname]
     valid = set(comp.get_fields(recurse=True).keys())
 
@@ -74,17 +72,6 @@ def validate_memory(
     file_specs: Mf6FileSpecs,
     logical: LogicalSpec,
 ) -> list[ValidationIssue]:
-    """Validate ``memory_specs`` against ``file_specs`` and ``logical``.
-
-    Enforces memory-specification integrity:
-    every memory component exists in ``file_specs``, every array shape dimension
-    resolves in ``InputDim | RuntimeDim``, every ``file_source`` resolves in
-    ``file_specs``, every ``logical_source`` resolves against the logical and
-    file specifications, every ``encoding_flags`` entry names a ``"layout"`` or
-    ``"mixed"`` option in ``logical/options.toml`` that is accepted by the
-    component, and no variable backed solely by a ``"directive"`` or ``"layout"``
-    option is ``settable``.
-    """
     issues: list[ValidationIssue] = []
 
     for cname, mspec in sorted(memory_specs.components.items()):
@@ -153,8 +140,8 @@ def validate_memory(
 
             # 4. encoding_flags must name layout/mixed options in options.toml AND on component.
             for flag in var.encoding_flags or []:
-                opt_spec = logical.option_spec(cname, flag)
-                if opt_spec is None:
+                opt = logical.option(cname, flag)
+                if opt is None:
                     issues.append(
                         ValidationIssue(
                             check="memory_encoding_flag",
@@ -162,13 +149,13 @@ def validate_memory(
                             message=f"encoding_flags entry {flag!r} is missing from options.toml",
                         )
                     )
-                elif opt_spec.label not in ("layout", "mixed"):
+                elif opt.label not in ("layout", "mixed"):
                     issues.append(
                         ValidationIssue(
                             check="memory_encoding_flag",
                             subject=subject,
                             message=(
-                                f"encoding_flags entry {flag!r} has label {opt_spec.label!r} "
+                                f"encoding_flags entry {flag!r} has label {opt.label!r} "
                                 "in options.toml; expected 'layout' or 'mixed'"
                             ),
                         )
@@ -189,14 +176,14 @@ def validate_memory(
             if var.settable is True and isinstance(var.file_source, str):
                 top_opt = _locate_option_name(file_comp, var.file_source)
                 if top_opt is not None:
-                    opt_spec = logical.option_spec(cname, top_opt)
-                    if opt_spec is not None and opt_spec.label in ("directive", "layout"):
+                    opt = logical.option(cname, top_opt)
+                    if opt is not None and opt.label in ("directive", "layout"):
                         issues.append(
                             ValidationIssue(
                                 check="memory_directive_not_settable",
                                 subject=subject,
                                 message=(
-                                    f"Variable backed by {opt_spec.label!r} option {top_opt!r} "
+                                    f"Variable backed by {opt.label!r} option {top_opt!r} "
                                     "must not be marked settable=True"
                                 ),
                             )
@@ -210,7 +197,6 @@ def check_memory_strict(
     file_specs: Mf6FileSpecs,
     logical: LogicalSpec,
 ) -> None:
-    """Raise ``ValueError`` if ``validate_memory`` reports any issues."""
     issues = validate_memory(memory_specs, file_specs, logical)
     if issues:
         lines = [f"- [{i.check}] {i.subject}: {i.message}" for i in issues]

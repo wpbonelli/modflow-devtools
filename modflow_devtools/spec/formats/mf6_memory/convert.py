@@ -1,17 +1,4 @@
-"""Convert legacy ``v2.0.0.dev3`` memory metadata into ``formats/mf6_memory/``.
-
-Extracts ``[memory]`` and ``[runtime_dims]`` out of legacy ``Dfns`` components and
-enriches each runtime variable with:
-
-- ``logical_source`` aligned with logical entities and data fields
-  (including stress ``bound`` column lists, array-stress ``nodelist``, ``naux``/
-  ``auxname_cst``, APT period arrays, ``condsat``, ``ipc``, and model ``x``);
-- ``file_source`` referencing concrete input-file fields when applicable;
-- ``encoding_flags`` naming layout/mixed options that alter how stored runtime
-  values are interpreted;
-- ``settable`` distinguishing API-writable model parameters from directives,
-  layout flags, structural dimensions, and IDM staging variables.
-"""
+"""Convert legacy ``modflow_devtools.dfns`` memory metadata into ``Mf6MemorySpecs``."""
 
 from __future__ import annotations
 
@@ -110,7 +97,6 @@ def _contains_field(node: Any, target: str) -> bool:
 
 
 def _locate_field(comp: Component, field_name: str) -> tuple[str | None, str | None]:
-    """Return ``(block_name, top_level_field_name)`` containing ``field_name``."""
     for bname, block in (comp.blocks or {}).items():
         for top_name, field in block.fields.items():
             if _contains_field(field, field_name):
@@ -119,7 +105,6 @@ def _locate_field(comp: Component, field_name: str) -> tuple[str | None, str | N
 
 
 def _stress_bound_columns(comp: Component) -> list[str]:
-    """Return ordered value-column names mapped into a stress package's ``BOUND`` array."""
     for bname, block in (comp.blocks or {}).items():
         if "period" not in bname:
             continue
@@ -148,7 +133,6 @@ def _stress_bound_columns(comp: Component) -> list[str]:
 
 
 def _parent_model_dependent_var(comp: Component, logical: LogicalSpec) -> str | None:
-    """Return the dependent variable name for a model or its owning model."""
     if comp.name in logical.simulation.models:
         return logical.simulation.models[comp.name].dependent_variable
     parents = [comp.parent] if isinstance(comp.parent, str) else list(comp.parent or [])
@@ -166,7 +150,6 @@ def _resolve_sources(
     all_file_fields: set[str],
     logical: LogicalSpec,
 ) -> tuple[str | list[str] | None, str | list[str] | None]:
-    """Derive ``(logical_source, file_source)`` for one runtime memory variable."""
     # Explicit derived/cross-variable mappings.
     if cname == "gwf-npf" and vname == "condsat":
         return ["k", "k22", "k33"], ["k", "k22", "k33"]
@@ -222,8 +205,8 @@ def _resolve_sources(
             return None, None
         bname, top_name = _locate_field(file_comp, file_source)
         if bname == "options" and top_name is not None:
-            opt_spec = logical.option_spec(file_comp.name, top_name)
-            if opt_spec is not None and opt_spec.label in ("directive", "layout"):
+            opt = logical.option(file_comp.name, top_name)
+            if opt is not None and opt.label in ("directive", "layout"):
                 return None, file_source
             return file_source, file_source
         if file_source in _FILE_ONLY_FIELDS or file_source.endswith("_filename"):
@@ -243,7 +226,6 @@ def _is_settable(
     file_comp: Component,
     logical: LogicalSpec,
 ) -> bool:
-    """Determine whether ``vname`` is a writable API model parameter."""
     if readonly or set_in is None or vname in _STAGING_VARS:
         return False
 
@@ -252,8 +234,8 @@ def _is_settable(
     if isinstance(file_source, str):
         bname, top_name = _locate_field(file_comp, file_source)
         if bname == "options" and top_name is not None:
-            opt_spec = logical.option_spec(file_comp.name, top_name)
-            if opt_spec is not None and opt_spec.label in ("directive", "layout"):
+            opt = logical.option(file_comp.name, top_name)
+            if opt is not None and opt.label in ("directive", "layout"):
                 return False
         if bname == "dimensions":
             return False
@@ -265,8 +247,8 @@ def _is_settable(
     if bname in ("nonlinear", "linear"):
         return True
     if bname == "options" and top_name is not None and dtype == "double":
-        opt_spec = logical.option_spec(file_comp.name, top_name)
-        if opt_spec is not None and opt_spec.label in ("logical", "mixed"):
+        opt = logical.option(file_comp.name, top_name)
+        if opt is not None and opt.label in ("logical", "mixed"):
             return True
     return False
 
@@ -276,7 +258,6 @@ def convert_memory_component(
     file_comp: Component,
     logical: LogicalSpec,
 ) -> MemoryComponentSpec | None:
-    """Convert one legacy component's ``[memory]`` and ``[runtime_dims]`` to a memory spec."""
     if not legacy_comp.memory and not legacy_comp.runtime_dims:
         return None
 
@@ -340,7 +321,6 @@ def convert_memory_dfns(
     file_specs: Mf6FileSpecs,
     logical: LogicalSpec,
 ) -> Mf6MemorySpecs:
-    """Convert all components with runtime memory metadata into ``Mf6MemorySpecs``."""
     components: dict[str, MemoryComponentSpec] = {}
     for name, legacy_comp in sorted(legacy_dfns.components.items()):
         file_comp = file_specs.components[name]

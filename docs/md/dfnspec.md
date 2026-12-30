@@ -123,9 +123,9 @@ Each entry in `[roles.<name>]` specifies:
 - `key_kind`: `"index" | "pk" | "ncpl_align"`. What kind of key the role exposes.
 - `gate_option`: `string | null` (default `null`). Option that must be enabled on a component for it to participate in the role (e.g., `"mover"` for mover roles).
 - `description`: `string | null` (default `null`).
-- `implementations`: `{component: RoleImpl}`. Per-component mapping specifying how each component implements the role.
+- `implementations`: `{component: RoleImplementation}`. Per-component mapping specifying how each component implements the role.
 
-A `RoleImpl` is written as a shorthand string or an inline table with exactly one source key (`path`, `bound`, or `kind`) and an optional `when` option override:
+A `RoleImplementation` is written as a shorthand string or an inline table with exactly one source key (`path`, `bound`, or `kind`) and an optional `when` option override:
 
 - `"block.field"` or `{path = "block.field"}`: a local primary-key column (e.g., `"packagedata.ifno"`, `"outlets.outletno"`).
 - `"<=dim"` or `{bound = "dim"}`: 1-based positional indices from `1` to `dim` (e.g., `"<=maxbound"`, `"<=nlakeconn"`, `"<=ngwfnodes"`).
@@ -201,7 +201,7 @@ Each `err_*` / `warn_*` view has a matching row in `rule_meta(name, severity, ki
 
 - Every non-`developmode` option field across all components exists in `logical/options.toml`.
 - Every `File.hosts` entry in `formats/mf6_files/` names a declared attribute, arrow, or key on the target entity in `simulation.toml` and a sibling column in the enclosing record.
-- Every `RoleImpl` references an existing component, a valid local `block.field` primary key or visible dimension, and a valid `gate_option` on that component.
+- Every `RoleImplementation` references an existing component, a valid local `block.field` primary key or visible dimension, and a valid `gate_option` on that component.
 - Every `[variants]` entry references existing base and variant components and a layout/mixed option accepted by the variant component.
 
 ## Input-file format

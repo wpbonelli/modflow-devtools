@@ -1,4 +1,4 @@
-"""Pydantic models for the logical schema of the MODFLOW 6 specification."""
+"""Logical specification models for MODFLOW 6."""
 
 from __future__ import annotations
 
@@ -45,7 +45,7 @@ def _load_entity_key(value: Any) -> Any:
     return value
 
 
-def _load_role_impl(value: Any) -> Any:
+def _load_role_implementation(value: Any) -> Any:
     if isinstance(value, str):
         if value.startswith("<="):
             return {"bound": value[2:]}
@@ -56,8 +56,6 @@ def _load_role_impl(value: Any) -> Any:
 
 
 class EntityKey(BaseModel):
-    """Primary key specification for a logical entity."""
-
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     column: str
@@ -67,9 +65,7 @@ class EntityKey(BaseModel):
 EntityKeyT = Annotated[EntityKey | None, BeforeValidator(_load_entity_key)]
 
 
-class EntitySpec(BaseModel):
-    """Node in the simulation logical graph (entity set and its outgoing arrows)."""
-
+class Entity(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     singleton: bool = False
@@ -80,16 +76,14 @@ class EntitySpec(BaseModel):
     description: str | None = None
 
     def hosted_fields(self) -> set[str]:
-        """Return logical attribute and arrow names that a parent binding row may host."""
+        """Field names (arrows, attrs, key) that a parent binding row may host."""
         names = set(self.arrows) | set(self.attrs)
         if self.key is not None:
             names.add(self.key.column)
         return names
 
 
-class ModelTypeSpec(BaseModel):
-    """Logical metadata for a MODFLOW 6 model type."""
-
+class Model(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     dependent_variable: str | None = None
@@ -97,27 +91,23 @@ class ModelTypeSpec(BaseModel):
     discretizations: list[str] = Field(default_factory=list)
 
 
-class VariantSpec(BaseModel):
-    """Maps an alternate input-encoding component to its canonical base component."""
-
+class Variant(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     base: str
     option: str
 
 
-class SimulationGraph(BaseModel):
-    """Top-level logical entity graph, model metadata, and variants (`simulation.toml`)."""
-
+class Simulation(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     schema_version: str = CURRENT_LOGICAL_VERSION
-    entities: dict[str, EntitySpec]
-    models: dict[str, ModelTypeSpec] = Field(default_factory=dict)
-    variants: dict[str, VariantSpec] = Field(default_factory=dict)
+    entities: dict[str, Entity]
+    models: dict[str, Model] = Field(default_factory=dict)
+    variants: dict[str, Variant] = Field(default_factory=dict)
 
     @model_validator(mode="after")
-    def _validate_graph(self) -> SimulationGraph:
+    def _validate_graph(self) -> Simulation:
         known = set(self.entities) | {"discretization"}
         for ename, entity in self.entities.items():
             for owner in entity.owner:
@@ -142,9 +132,7 @@ class SimulationGraph(BaseModel):
         return self
 
 
-class RoleImpl(BaseModel):
-    """How one concrete component implements a logical role."""
-
+class RoleImplementation(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     path: str | None = None
@@ -153,45 +141,46 @@ class RoleImpl(BaseModel):
     when: str | None = None
 
     @model_validator(mode="after")
-    def _validate_exactly_one_source(self) -> RoleImpl:
+    def _validate_exactly_one_source(self) -> RoleImplementation:
         sources = [self.path is not None, self.bound is not None, self.kind is not None]
         if sum(sources) != 1:
-            raise ValueError("RoleImpl requires exactly one of 'path', 'bound', or 'kind'")
+            raise ValueError(
+                "RoleImplementation requires exactly one of 'path', 'bound', or 'kind'"
+            )
         if self.path is not None:
             parts = self.path.split(".")
             if len(parts) != 2 or not all(_IDENT_RE.match(p) for p in parts):
-                raise ValueError(f"RoleImpl path {self.path!r} must have form 'block.field'")
+                raise ValueError(
+                    f"RoleImplementation path {self.path!r} must have form 'block.field'"
+                )
         if self.bound is not None and not _IDENT_RE.match(self.bound):
-            raise ValueError(f"RoleImpl bound {self.bound!r} must be a dimension identifier")
+            raise ValueError(
+                f"RoleImplementation bound {self.bound!r} must be a dimension identifier"
+            )
         if self.when is not None and not _IDENT_RE.match(self.when):
-            raise ValueError(f"RoleImpl when {self.when!r} must be an option identifier")
+            raise ValueError(f"RoleImplementation when {self.when!r} must be an option identifier")
         return self
 
 
-RoleImplT = Annotated[RoleImpl, BeforeValidator(_load_role_impl)]
+RoleImplementationT = Annotated[RoleImplementation, BeforeValidator(_load_role_implementation)]
 
 
-class RoleSpec(BaseModel):
-    """Cross-component role interface and its per-component implementations."""
-
+class Role(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     key_kind: RoleKeyKind
     gate_option: str | None = None
     description: str | None = None
-    implementations: dict[str, RoleImplT] = Field(default_factory=dict)
+    implementations: dict[str, RoleImplementationT] = Field(default_factory=dict)
 
 
-class RoleCatalog(BaseModel):
-    """Catalog of cross-component roles (`roles.toml`)."""
-
+class Roles(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     schema_version: str = CURRENT_LOGICAL_VERSION
-    roles: dict[str, RoleSpec]
+    roles: dict[str, Role]
 
-    def roles_for(self, component_name: str) -> dict[str, RoleImpl]:
-        """Return all roles implemented by ``component_name``."""
+    def roles_for(self, component_name: str) -> dict[str, RoleImplementation]:
         return {
             rname: rspec.implementations[component_name]
             for rname, rspec in self.roles.items()
@@ -199,9 +188,7 @@ class RoleCatalog(BaseModel):
         }
 
 
-class OptionSpec(BaseModel):
-    """Classification of one distinct MODFLOW 6 option name."""
-
+class Option(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     label: OptionLabel
@@ -210,7 +197,7 @@ class OptionSpec(BaseModel):
     notes: str | None = None
 
     @model_validator(mode="after")
-    def _validate_stage_and_attrs(self) -> OptionSpec:
+    def _validate_stage_and_attrs(self) -> Option:
         if self.label == "layout" and self.stage == "run":
             raise ValueError("Layout options cannot have 'run' derivation stage")
         if len(set(self.attributes)) != len(self.attributes):
@@ -218,21 +205,15 @@ class OptionSpec(BaseModel):
         return self
 
 
-class OptionCatalog(BaseModel):
-    """Classification of MODFLOW 6 option fields (`options.toml`).
-
-    Cross-cutting options shared across many components live in ``common``.
-    Component-owned options and per-component overrides live in ``components``.
-    """
-
+class Options(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     schema_version: str = CURRENT_LOGICAL_VERSION
-    common: dict[str, OptionSpec] = Field(default_factory=dict)
-    components: dict[str, dict[str, OptionSpec]] = Field(default_factory=dict)
+    common: dict[str, Option] = Field(default_factory=dict)
+    components: dict[str, dict[str, Option]] = Field(default_factory=dict)
 
     @model_validator(mode="after")
-    def _validate_no_redundant_overrides(self) -> OptionCatalog:
+    def _validate_no_redundant_overrides(self) -> Options:
         for cname, opts in self.components.items():
             for opt_name, spec in opts.items():
                 if opt_name in self.common and self.common[opt_name] == spec:
@@ -248,8 +229,7 @@ class OptionCatalog(BaseModel):
         component: str | None = None,
         *,
         base: str | None = None,
-    ) -> OptionSpec | None:
-        """Return the classification for ``option_name`` on ``component``, or ``None``."""
+    ) -> Option | None:
         if component is not None:
             comp_opts = self.components.get(component)
             if comp_opts is not None and option_name in comp_opts:
@@ -266,8 +246,7 @@ class OptionCatalog(BaseModel):
         component: str | None = None,
         *,
         base: str | None = None,
-    ) -> OptionSpec:
-        """Return the classification for ``option_name`` on ``component``."""
+    ) -> Option:
         spec = self.get(option_name, component, base=base)
         if spec is None:
             ctx = f" on component {component!r}" if component is not None else ""
@@ -276,8 +255,6 @@ class OptionCatalog(BaseModel):
 
 
 class LogicalComponent(BaseModel):
-    """Resolved logical description of one MODFLOW 6 component."""
-
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     name: str
@@ -289,12 +266,11 @@ class LogicalComponent(BaseModel):
     mixed_options: list[str] = Field(default_factory=list)
     schema_options: list[str] = Field(default_factory=list)
     binding_options: list[str] = Field(default_factory=list)
-    roles: dict[str, RoleImpl] = Field(default_factory=dict)
+    roles: dict[str, RoleImplementation] = Field(default_factory=dict)
     data_blocks: list[str] = Field(default_factory=list)
 
 
 def infer_entity(component: AnyComponent) -> str:
-    """Infer the logical entity name for a file-IDL component."""
     if component.type == "simulation":
         return "simulation"
     if component.type == "model":
@@ -316,32 +292,30 @@ def infer_entity(component: AnyComponent) -> str:
 
 
 class LogicalSpec(BaseModel):
-    """Complete logical specification (graph, roles, and options)."""
-
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    simulation: SimulationGraph
-    roles: RoleCatalog
-    options: OptionCatalog
+    simulation: Simulation
+    roles: Roles
+    options: Options
 
     @model_validator(mode="after")
     def _validate_internal_consistency(self) -> LogicalSpec:
         for vname, vspec in self.simulation.variants.items():
-            opt_spec = self.option_spec(vname, vspec.option)
-            if opt_spec is None:
+            opt = self.option(vname, vspec.option)
+            if opt is None:
                 raise ValueError(
                     f"Variant {vname!r}: option {vspec.option!r} is not in options.toml"
                 )
-            if opt_spec.label not in ("layout", "mixed"):
+            if opt.label not in ("layout", "mixed"):
                 raise ValueError(
                     f"Variant {vname!r}: option {vspec.option!r} has label "
-                    f"{opt_spec.label!r}, expected 'layout' or 'mixed'"
+                    f"{opt.label!r}, expected 'layout' or 'mixed'"
                 )
         for rname, rspec in self.roles.roles.items():
             if rspec.gate_option is not None:
                 if rspec.implementations:
                     for comp_name in rspec.implementations:
-                        if self.option_spec(comp_name, rspec.gate_option) is None:
+                        if self.option(comp_name, rspec.gate_option) is None:
                             raise ValueError(
                                 f"Role {rname!r} on {comp_name!r}: gate_option "
                                 f"{rspec.gate_option!r} is not in options.toml"
@@ -351,23 +325,21 @@ class LogicalSpec(BaseModel):
                         f"Role {rname!r}: gate_option {rspec.gate_option!r} is not in options.toml"
                     )
             for comp_name, impl in rspec.implementations.items():
-                if impl.when is not None and self.option_spec(comp_name, impl.when) is None:
+                if impl.when is not None and self.option(comp_name, impl.when) is None:
                     raise ValueError(
                         f"Role {rname!r} on {comp_name!r}: when {impl.when!r} is not in "
                         "options.toml"
                     )
         return self
 
-    def option_spec(self, component_name: str, option_name: str) -> OptionSpec | None:
-        """Return the option classification for ``option_name`` on ``component_name``."""
+    def option(self, component_name: str, option_name: str) -> Option | None:
         return self.options.get(
             option_name,
             component_name,
             base=self.base_component(component_name),
         )
 
-    def classify_option(self, component_name: str, option_name: str) -> OptionSpec:
-        """Return the option classification for ``option_name`` on ``component_name``."""
+    def classify_option(self, component_name: str, option_name: str) -> Option:
         return self.options.classify(
             option_name,
             component_name,
@@ -375,12 +347,11 @@ class LogicalSpec(BaseModel):
         )
 
     def base_component(self, component_name: str) -> str | None:
-        """Return the base component for an alternate-encoding variant, or None."""
         vspec = self.simulation.variants.get(component_name)
         return vspec.base if vspec is not None else None
 
     def variant_family(self, component_name: str) -> set[str]:
-        """Return ``component_name`` together with its base and sibling variant components."""
+        """Return ``component_name`` with its base and sibling variant components."""
         base = self.base_component(component_name) or component_name
         family = {base}
         for vname, vspec in self.simulation.variants.items():
@@ -389,7 +360,6 @@ class LogicalSpec(BaseModel):
         return family
 
     def resolve_component(self, component: AnyComponent) -> LogicalComponent:
-        """Resolve one file-IDL component into its logical description."""
         entity = infer_entity(component)
         variant_of = self.base_component(component.name)
 
@@ -435,25 +405,22 @@ class LogicalSpec(BaseModel):
         )
 
     def resolve(self, dfns: AnyFileSpecs) -> dict[str, LogicalComponent]:
-        """Resolve every component in ``dfns`` to its logical description."""
         return {
             name: self.resolve_component(comp) for name, comp in sorted(dfns.components.items())
         }
 
     @classmethod
     def load(cls, path: str | PathLike[str] | None = None) -> LogicalSpec:
-        """Load the logical specification from ``path`` (default: packaged TOML files)."""
         root = _DEFAULT_DATA_DIR if path is None else Path(path).expanduser().resolve()
         with (root / "simulation.toml").open("rb") as f:
-            simulation = SimulationGraph.model_validate(tomli.load(f))
+            simulation = Simulation.model_validate(tomli.load(f))
         with (root / "roles.toml").open("rb") as f:
-            roles = RoleCatalog.model_validate(tomli.load(f))
+            roles = Roles.model_validate(tomli.load(f))
         with (root / "options.toml").open("rb") as f:
-            options = OptionCatalog.model_validate(tomli.load(f))
+            options = Options.model_validate(tomli.load(f))
 
         return cls(simulation=simulation, roles=roles, options=options)
 
 
 def load_logical(path: str | PathLike[str] | None = None) -> LogicalSpec:
-    """Load the logical specification from ``path`` (default: packaged TOML files)."""
     return LogicalSpec.load(path)

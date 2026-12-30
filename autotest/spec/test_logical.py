@@ -15,19 +15,19 @@ from modflow_devtools.dfns.schema import (
     List,
     Package,
     Record,
-    Simulation,
     String,
 )
+from modflow_devtools.dfns.schema import Simulation as DfnSimulation
 from modflow_devtools.spec import (
-    EntitySpec,
+    Entity,
     LogicalSpec,
-    OptionCatalog,
-    OptionSpec,
-    RoleCatalog,
-    RoleImpl,
-    RoleSpec,
-    SimulationGraph,
-    VariantSpec,
+    Option,
+    Options,
+    Role,
+    RoleImplementation,
+    Roles,
+    Simulation,
+    Variant,
     check_logical_strict,
     load_logical,
     validate_logical,
@@ -98,52 +98,52 @@ def test_resolve_all_snapshot_components(logical_spec: LogicalSpec, snapshot_dfn
     assert resolved["utl-laktab"].entity == "table"
 
 
-def test_simulation_graph_rejects_unknown_owner_arrow_and_bad_variants():
+def test_simulation_rejects_unknown_owner_arrow_and_bad_variants():
     with pytest.raises(ValidationError, match="owner"):
-        SimulationGraph(
-            entities={"child": EntitySpec(owner="missing")},
+        Simulation(
+            entities={"child": Entity(owner="missing")},
         )
     with pytest.raises(ValidationError, match="unknown entity"):
-        SimulationGraph(
-            entities={"exg": EntitySpec(arrows={"model1": "nonexistent"})},
+        Simulation(
+            entities={"exg": Entity(arrows={"model1": "nonexistent"})},
         )
     with pytest.raises(ValidationError, match="itself"):
-        SimulationGraph(
-            entities={"package": EntitySpec()},
-            variants={"gwf-rcha": VariantSpec(base="gwf-rcha", option="readasarrays")},
+        Simulation(
+            entities={"package": Entity()},
+            variants={"gwf-rcha": Variant(base="gwf-rcha", option="readasarrays")},
         )
     with pytest.raises(ValidationError, match="cannot itself be a variant"):
-        SimulationGraph(
-            entities={"package": EntitySpec()},
+        Simulation(
+            entities={"package": Entity()},
             variants={
-                "gwf-rcha": VariantSpec(base="gwf-rch", option="readasarrays"),
-                "gwf-rchb": VariantSpec(base="gwf-rcha", option="readasarrays"),
+                "gwf-rcha": Variant(base="gwf-rch", option="readasarrays"),
+                "gwf-rchb": Variant(base="gwf-rcha", option="readasarrays"),
             },
         )
 
 
-def test_role_impl_validation():
-    assert RoleImpl(path="packagedata.ifno").path == "packagedata.ifno"
-    assert RoleImpl(bound="maxbound").bound == "maxbound"
-    assert RoleImpl(kind="ncpl").kind == "ncpl"
+def test_role_implementation_validation():
+    assert RoleImplementation(path="packagedata.ifno").path == "packagedata.ifno"
+    assert RoleImplementation(bound="maxbound").bound == "maxbound"
+    assert RoleImplementation(kind="ncpl").kind == "ncpl"
 
     with pytest.raises(ValidationError, match="exactly one"):
-        RoleImpl()
+        RoleImplementation()
     with pytest.raises(ValidationError, match="exactly one"):
-        RoleImpl(path="packagedata.ifno", bound="maxbound")
+        RoleImplementation(path="packagedata.ifno", bound="maxbound")
     with pytest.raises(ValidationError, match=r"block\.field"):
-        RoleImpl(path="not_a_path")
+        RoleImplementation(path="not_a_path")
 
 
-def test_option_spec_stage_validation():
+def test_option_stage_validation():
     with pytest.raises(ValidationError, match="run"):
-        OptionSpec(label="layout", stage="run")
+        Option(label="layout", stage="run")
 
-    cat = OptionCatalog(
-        common={"save_flows": OptionSpec(label="directive")},
+    cat = Options(
+        common={"save_flows": Option(label="directive")},
         components={
-            "gwf-wel": {"auto_flow_reduce": OptionSpec(label="logical")},
-            "gwf-foo": {"save_flows": OptionSpec(label="logical")},
+            "gwf-wel": {"auto_flow_reduce": Option(label="logical")},
+            "gwf-foo": {"save_flows": Option(label="logical")},
         },
     )
     assert cat.classify("save_flows", "gwf-wel").label == "directive"
@@ -152,28 +152,28 @@ def test_option_spec_stage_validation():
     assert cat.classify("save_flows", "gwf-foo").label == "logical"
 
     with pytest.raises(ValidationError, match="duplicates common entry"):
-        OptionCatalog(
-            common={"save_flows": OptionSpec(label="directive")},
-            components={"gwf-wel": {"save_flows": OptionSpec(label="directive")}},
+        Options(
+            common={"save_flows": Option(label="directive")},
+            components={"gwf-wel": {"save_flows": Option(label="directive")}},
         )
 
 
 def test_logical_spec_rejects_non_layout_variant_option():
-    sim = SimulationGraph(
-        entities={"package": EntitySpec()},
-        variants={"gwf-rcha": VariantSpec(base="gwf-rch", option="save_flows")},
+    sim = Simulation(
+        entities={"package": Entity()},
+        variants={"gwf-rcha": Variant(base="gwf-rch", option="save_flows")},
     )
-    roles = RoleCatalog(roles={})
-    opts = OptionCatalog(common={"save_flows": OptionSpec(label="directive")})
+    roles = Roles(roles={})
+    opts = Options(common={"save_flows": Option(label="directive")})
 
     with pytest.raises(ValidationError, match="expected 'layout' or 'mixed'"):
         LogicalSpec(simulation=sim, roles=roles, options=opts)
 
 
 def test_validate_logical_detects_unmapped_option():
-    sim = SimulationGraph(entities={"package": EntitySpec()})
-    roles = RoleCatalog(roles={})
-    opts = OptionCatalog()
+    sim = Simulation(entities={"package": Entity()})
+    roles = Roles(roles={})
+    opts = Options()
     spec = LogicalSpec(simulation=sim, roles=roles, options=opts)
 
     pkg = Package(
@@ -194,9 +194,9 @@ def test_validate_logical_detects_unmapped_option():
 
 
 def test_validate_logical_detects_unknown_option_component():
-    sim = SimulationGraph(entities={"package": EntitySpec()})
-    roles = RoleCatalog(roles={})
-    opts = OptionCatalog(components={"gwf-missing": {"foo": OptionSpec(label="logical")}})
+    sim = Simulation(entities={"package": Entity()})
+    roles = Roles(roles={})
+    opts = Options(components={"gwf-missing": {"foo": Option(label="logical")}})
     spec = LogicalSpec(simulation=sim, roles=roles, options=opts)
     dfns = Dfns(components={"gwf-foo": Package(name="gwf-foo")})
     issues = validate_logical(spec, dfns)
@@ -204,23 +204,23 @@ def test_validate_logical_detects_unknown_option_component():
 
 
 def test_validate_logical_detects_bad_role_and_hosts():
-    sim = SimulationGraph(
+    sim = Simulation(
         entities={
-            "simulation": EntitySpec(singleton=True),
-            "exchange": EntitySpec(
+            "simulation": Entity(singleton=True),
+            "exchange": Entity(
                 owner="simulation",
                 arrows={"model1": "model", "model2": "model"},
             ),
-            "model": EntitySpec(owner="simulation", key="name"),
+            "model": Entity(owner="simulation", key="name"),
         }
     )
-    opts = OptionCatalog(common={"mover": OptionSpec(label="logical")})
-    roles = RoleCatalog(
+    opts = Options(common={"mover": Option(label="logical")})
+    roles = Roles(
         roles={
-            "mover_provider": RoleSpec(
+            "mover_provider": Role(
                 key_kind="index",
                 gate_option="mover",
-                implementations={"exg-foo": RoleImpl(bound="missing_dim")},
+                implementations={"exg-foo": RoleImplementation(bound="missing_dim")},
             )
         }
     )
@@ -242,7 +242,7 @@ def test_validate_logical_detects_bad_role_and_hosts():
             "undeclared_attr": "exgmnamea",
         },
     )
-    sim_nam = Simulation(
+    sim_nam = DfnSimulation(
         name="sim-nam",
         blocks={
             "exchanges": Block(

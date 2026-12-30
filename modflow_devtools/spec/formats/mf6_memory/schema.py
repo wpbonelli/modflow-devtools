@@ -1,9 +1,4 @@
-"""Runtime Memory Manager / BMI encoding IDL for MODFLOW 6.
-
-Each MODFLOW 6 component with runtime Memory Manager variables is described by a
-separate ``MemoryComponentSpec`` file (``formats/mf6_memory/<component>.toml``),
-decoupled from input-file wire syntax in ``formats/mf6_files/``.
-"""
+"""Runtime Memory Manager / BMI schema for MODFLOW 6."""
 
 from __future__ import annotations
 
@@ -60,12 +55,7 @@ def _to_toml_safe(value: Any) -> Any:
 
 
 class RuntimeDim(BaseModel):
-    """Named dimension established by MODFLOW 6 at runtime.
-
-    Valid only in runtime memory array shapes, never in input-file
-    shapes. ``set_in`` names the simulation hook in which the dimension is first
-    established (e.g., ``"ar"`` at grid allocation, ``"rp"`` each stress period).
-    """
+    """Runtime-only dimension (valid in memory shapes, not input-file shapes)."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -74,8 +64,6 @@ class RuntimeDim(BaseModel):
 
 
 class MemoryVariableBase(BaseModel):
-    """Base model for a MODFLOW 6 runtime Memory Manager variable."""
-
     model_config = ConfigDict(extra="forbid")
 
     set_in: Hook | list[Hook] | None = None
@@ -136,13 +124,10 @@ class MemoryVariableBase(BaseModel):
 
 
 class MemoryScalar(MemoryVariableBase):
-    """Rank-0 runtime memory variable accessible via the MODFLOW 6 API."""
-
     type: MemDtype
 
     @property
     def dtype(self) -> MemDtype:
-        """Return the scalar data type."""
         return self.type
 
     @model_serializer(mode="wrap")
@@ -154,8 +139,6 @@ class MemoryScalar(MemoryVariableBase):
 
 
 class MemoryArray(MemoryVariableBase):
-    """Rank >= 1 runtime memory variable accessible via the MODFLOW 6 API."""
-
     type: Literal["array"] = PydanticField(default="array", frozen=True)
     dtype: MemDtype
     shape: list[str] = PydanticField(default_factory=list)
@@ -185,8 +168,6 @@ MemoryVariable = Annotated[
 
 
 class MemoryComponentSpec(BaseModel):
-    """Runtime Memory Manager specification for a single MODFLOW 6 component."""
-
     model_config = ConfigDict(extra="forbid")
 
     schema_version: str | None = CURRENT_MEMORY_SPEC_VERSION
@@ -220,11 +201,9 @@ class MemoryComponentSpec(BaseModel):
         return v
 
     def dump(self, **kwargs: Any) -> dict[str, Any]:
-        """Serialize this component memory specification to a dictionary."""
         return self.model_dump(**kwargs)
 
     def dump_toml(self) -> str:
-        """Serialize this component memory specification to TOML."""
         data = self.dump(exclude_none=True, exclude_defaults=True)
         if self.schema_version is not None:
             data["schema_version"] = self.schema_version
@@ -238,8 +217,6 @@ class MemoryComponentSpec(BaseModel):
 
 
 class Mf6MemorySpecs(BaseModel):
-    """Complete set of MODFLOW 6 runtime memory specifications."""
-
     model_config = ConfigDict(extra="forbid")
 
     components: dict[str, MemoryComponentSpec] = PydanticField(default_factory=dict)
@@ -247,7 +224,6 @@ class Mf6MemorySpecs(BaseModel):
     @computed_field  # type: ignore[prop-decorator]
     @property
     def schema_version(self) -> str:
-        """Return the schema version shared across all component memory specs."""
         for spec in self.components.values():
             if spec.schema_version is not None:
                 return spec.schema_version
@@ -270,14 +246,12 @@ class Mf6MemorySpecs(BaseModel):
         return self
 
     def local_runtime_dims(self, component_name: str) -> set[str]:
-        """Return runtime dimension names declared directly on ``component_name``."""
         spec = self.components.get(component_name)
         if spec is None or not spec.runtime_dims:
             return set()
         return set(spec.runtime_dims.keys())
 
     def runtime_dims_for(self, component_name: str, file_specs: Mf6FileSpecs) -> set[str]:
-        """Return all runtime dimension names visible to ``component_name``."""
         visible = self.local_runtime_dims(component_name)
         if component_name not in file_specs.components:
             return visible
@@ -292,7 +266,6 @@ class Mf6MemorySpecs(BaseModel):
         return visible
 
     def all_dims_for(self, component_name: str, file_specs: Mf6FileSpecs) -> set[str]:
-        """Return all input and runtime dimension names visible to ``component_name``."""
         input_dims = (
             file_specs.input_dims(component_name)
             if component_name in file_specs.components
@@ -301,14 +274,12 @@ class Mf6MemorySpecs(BaseModel):
         return input_dims | self.runtime_dims_for(component_name, file_specs)
 
     def settable_variables(self, component_name: str) -> dict[str, MemoryVariable]:
-        """Return memory variables marked ``settable=True`` for ``component_name``."""
         spec = self.components.get(component_name)
         if spec is None:
             return {}
         return {k: v for k, v in spec.variables.items() if v.settable is True}
 
     def encoded_variables(self, component_name: str) -> dict[str, list[str]]:
-        """Return ``{var: encoding_flags}`` for layout-encoded variables on ``component_name``."""
         spec = self.components.get(component_name)
         if spec is None:
             return {}
@@ -316,7 +287,6 @@ class Mf6MemorySpecs(BaseModel):
 
     @classmethod
     def load(cls, path: str | PathLike[str]) -> Mf6MemorySpecs:
-        """Load TOML or JSON component memory files from ``path``."""
         root = Path(path).expanduser().resolve()
         toml_paths = sorted(root.glob("*.toml"))
         json_paths = sorted(p for p in root.glob("*.json") if p.name != "schema.json")
@@ -334,7 +304,6 @@ class Mf6MemorySpecs(BaseModel):
         return cls(components=specs)
 
     def dump_dir(self, path: str | PathLike[str]) -> list[Path]:
-        """Write one ``<component>.toml`` file per component into ``path``."""
         out_dir = Path(path)
         out_dir.mkdir(parents=True, exist_ok=True)
         written: list[Path] = []
@@ -346,5 +315,4 @@ class Mf6MemorySpecs(BaseModel):
 
 
 def component_json_schema() -> dict[str, Any]:
-    """Generate the JSON Schema for a ``MemoryComponentSpec``."""
     return TypeAdapter(MemoryComponentSpec).json_schema()

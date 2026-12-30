@@ -1,4 +1,4 @@
-"""SQLite relational constraints loader, catalog seeder, validator, and evaluator."""
+"""SQLite relational constraint loader, seeder, validator, and evaluator."""
 
 from __future__ import annotations
 
@@ -45,8 +45,6 @@ _FORMATTER = string.Formatter()
 
 @dataclass(frozen=True, slots=True)
 class RuleMeta:
-    """Metadata attached to a violation view (`err_*` or `warn_*`) in `rule_meta`."""
-
     name: str
     severity: Severity
     kind: str
@@ -55,8 +53,6 @@ class RuleMeta:
 
 @dataclass(frozen=True, slots=True)
 class RuleViolation:
-    """One firing of a constraint view on a populated SQLite database."""
-
     rule: str
     severity: Severity
     kind: str
@@ -66,8 +62,6 @@ class RuleViolation:
 
 @dataclass(frozen=True, slots=True)
 class ViewDiagnostic:
-    """Coverage and firing summary for one violation view on a database."""
-
     rule: str
     violation_count: int
     populated_inputs: tuple[str, ...]
@@ -75,7 +69,7 @@ class ViewDiagnostic:
 
     @property
     def exercised(self) -> bool:
-        """Return True when every dynamic base table read by the view has at least one row."""
+        """True when every dynamic base table read by the view has at least one row."""
         return bool(self.populated_inputs) and not self.empty_inputs
 
 
@@ -92,7 +86,6 @@ def _sql_literal(value: object) -> str:
 
 
 def _scalar_obs_kinds(field: files.InputField) -> set[tuple[str, bool]]:
-    """Extract allowed ``(kind, needs_boundnames)`` tokens for one scalar/union obs slot."""
     match field:
         case files.CellID():
             return {("cellid", False)}
@@ -112,7 +105,6 @@ def _scalar_obs_kinds(field: files.InputField) -> set[tuple[str, bool]]:
 
 
 def _extract_obs_forms(field: files.ObservationField) -> set[tuple[str, str, bool]]:
-    """Extract normalized ``(id_kind, id2_kind, needs_boundnames)`` forms from an obs field."""
     match field:
         case files.Union():
             out: set[tuple[str, str, bool]] = set()
@@ -133,7 +125,6 @@ def _extract_obs_forms(field: files.ObservationField) -> set[tuple[str, str, boo
 
 
 def load_constraints_sql(path: str | PathLike[str] | None = None) -> str:
-    """Read the packaged SQLite constraint DDL (default: ``logical/constraints.sql``)."""
     target = DEFAULT_CONSTRAINTS_PATH if path is None else Path(path).expanduser().resolve()
     return target.read_text(encoding="utf-8")
 
@@ -142,7 +133,7 @@ def build_static_catalog(
     logical: LogicalSpec,
     file_specs: Mf6FileSpecs | None = None,
 ) -> dict[str, tuple[tuple[object, ...], ...]]:
-    """Derive static catalog rows for `constraints.sql` from logical and file-format specs."""
+    """Derive static catalog rows from logical and file-format specs."""
     model_type_rows: list[tuple[object, ...]] = []
     model_dis_rows: list[tuple[object, ...]] = []
     for mtype, mspec in sorted(logical.simulation.models.items()):
@@ -225,7 +216,6 @@ def seed_static_catalog(
     conn: sqlite3.Connection,
     catalog: dict[str, tuple[tuple[object, ...], ...]],
 ) -> None:
-    """Insert static catalog rows into an initialized constraint database."""
     for table in STATIC_CATALOG_TABLES:
         rows = catalog.get(table, ())
         if not rows:
@@ -243,7 +233,7 @@ def export_constraints_sql(
     *,
     sql: str | None = None,
 ) -> str:
-    """Return a self-contained SQLite script with `constraints.sql` and static catalog inserts."""
+    """Return a standalone SQLite script with DDL and static catalog inserts."""
     base_sql = load_constraints_sql() if sql is None else sql
     catalog = build_static_catalog(logical, file_specs)
     sections = [base_sql.rstrip()]
@@ -263,7 +253,6 @@ def create_constraint_db(
     sql: str | None = None,
     database: str = ":memory:",
 ) -> sqlite3.Connection:
-    """Create and initialize a SQLite database with constraint tables, views, and static catalog."""
     ddl = load_constraints_sql() if sql is None else sql
     conn = sqlite3.connect(database)
     conn.executescript(ddl)
@@ -277,7 +266,6 @@ def validate_constraints(
     logical: LogicalSpec | None = None,
     file_specs: Mf6FileSpecs | None = None,
 ) -> list[ValidationIssue]:
-    """Validate SQLite constraint DDL, views, static catalog seeding, and `rule_meta`."""
     ddl = load_constraints_sql() if sql is None else sql
     issues: list[ValidationIssue] = []
 
@@ -392,7 +380,6 @@ def check_constraints_strict(
     logical: LogicalSpec | None = None,
     file_specs: Mf6FileSpecs | None = None,
 ) -> None:
-    """Raise ``ValueError`` if ``validate_constraints`` reports any issues."""
     issues = validate_constraints(sql, logical=logical, file_specs=file_specs)
     if issues:
         lines = [f"- [{i.check}] {i.subject}: {i.message}" for i in issues]
@@ -402,7 +389,6 @@ def check_constraints_strict(
 
 
 def evaluate_constraints(conn: sqlite3.Connection) -> list[RuleViolation]:
-    """Query every violation view registered in `rule_meta` on ``conn``."""
     meta_rows = conn.execute(
         "SELECT name, severity, kind, message FROM rule_meta ORDER BY name"
     ).fetchall()
@@ -425,7 +411,7 @@ def evaluate_constraints(conn: sqlite3.Connection) -> list[RuleViolation]:
 
 
 def diagnose_constraints(conn: sqlite3.Connection) -> list[ViewDiagnostic]:
-    """Report firing counts and dynamic base-table coverage for every registered violation view."""
+    """Report firing counts and dynamic table coverage per violation view."""
     static_and_meta = set(STATIC_CATALOG_TABLES) | {"rule_meta"}
     all_tables = {
         row[0]

@@ -34,7 +34,6 @@ def _convert_pk(pk: legacy.PrimaryKey | None) -> files.PrimaryKey | None:
 
 
 def _convert_local_fk(fk: legacy.ForeignKey | None) -> files.ForeignKey | None:
-    """Keep strictly local FKs (local ``block.field`` or ``<=dim``); drop cross-component FKs."""
     if fk is None:
         return None
     if fk.rule is not None or fk.key is not None or fk.component is not None:
@@ -205,7 +204,6 @@ def _convert_header(
 
 
 def convert_component(component: LegacyComponent) -> files.Component:
-    """Convert one legacy ``modflow_devtools.dfns`` component into ``Mf6FileSpecs`` form."""
     options_block = (component.blocks or {}).get("options")
     option_names = set(options_block.fields) if options_block is not None else set()
 
@@ -268,7 +266,6 @@ def convert_component(component: LegacyComponent) -> files.Component:
 
 
 def convert_dfns(dfns: LegacyDfns) -> files.Mf6FileSpecs:
-    """Convert an entire legacy ``Dfns`` corpus into a validated ``Mf6FileSpecs``."""
     return files.Mf6FileSpecs(
         components={name: convert_component(comp) for name, comp in sorted(dfns.components.items())}
     )
