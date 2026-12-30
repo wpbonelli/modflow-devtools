@@ -16,11 +16,9 @@ from modflow_devtools.spec import (
     Spec,
     SpecRegistry,
     check_strict,
-    load_common,
 )
 
 SNAPSHOT_V2_DEV3 = Path(__file__).parents[1] / "dfns" / "__snapshots__" / "v2.0.0.dev3"
-BUNDLED_COMMON = Path(__file__).parents[2] / "modflow_devtools" / "spec" / "common.toml"
 
 
 @pytest.fixture(scope="module")
@@ -59,23 +57,6 @@ def test_local_registry_native_dir(tmp_path: Path, converted_spec: Spec) -> None
     registry = LocalSpecRegistry(path=tmp_path)
     loaded = registry.spec()
     assert loaded == converted_spec
-    assert registry.common() == converted_spec.common
-
-
-def test_local_registry_common_override_and_in_dir_common(
-    tmp_path: Path,
-    converted_spec: Spec,
-) -> None:
-    converted_spec.dump_dir(tmp_path)
-
-    reg = LocalSpecRegistry(path=tmp_path)
-    assert reg.common() == load_common()
-
-    explicit_common = tmp_path / "custom_common.toml"
-    shutil.copyfile(BUNDLED_COMMON, explicit_common)
-    reg_override = LocalSpecRegistry(path=tmp_path, common_path=explicit_common)
-    assert reg_override.common_path == explicit_common.resolve()
-    assert reg_override.common() == load_common()
 
 
 def test_local_registry_errors_on_missing_or_empty_dir(tmp_path: Path) -> None:
@@ -92,7 +73,6 @@ def test_local_registry_errors_on_missing_or_empty_dir(tmp_path: Path) -> None:
 
 def test_base_spec_registry_abstract_methods() -> None:
     base = SpecRegistry()
-    assert base.common() == load_common()
     with pytest.raises(NotImplementedError):
         base.spec()
 
@@ -113,13 +93,11 @@ def test_remote_registry_uses_cached_latest_without_network(
         patch("modflow_devtools.dfns.registry.urllib.request.urlopen") as mock_open,
     ):
         assert registry.cached_tag() == "6.7.0"
-        loaded_common = registry.common()
         loaded_spec = registry.spec()
 
     mock_open.assert_not_called()
     assert "sim-nam" in loaded_spec.components
     assert loaded_spec.components["gwf-npf"].memory is not None
-    assert loaded_common == load_common()
 
 
 def test_remote_registry_converts_cached_legacy_dfns_without_network(tmp_path: Path) -> None:

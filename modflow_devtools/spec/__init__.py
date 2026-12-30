@@ -3,14 +3,7 @@
 import warnings
 
 from modflow_devtools.spec._common import CURRENT_SPEC_VERSION, ValidationIssue
-from modflow_devtools.spec.convert import (
-    ENCODING_FLAGS,
-    HOSTED_BINDINGS,
-    MODEL_METADATA,
-    VARIANTS,
-    convert_component,
-    convert_dfns,
-)
+from modflow_devtools.spec.convert import convert_component, convert_dfns
 from modflow_devtools.spec.memory import (
     DimScope,
     Hook,
@@ -32,7 +25,6 @@ from modflow_devtools.spec.schema import (
     BlockHeader,
     CellID,
     CellModel,
-    Common,
     Component,
     ComponentBase,
     Double,
@@ -53,9 +45,8 @@ from modflow_devtools.spec.schema import (
     PeriodPersistence,
     PrimaryKey,
     Record,
-    Role,
     RoleImplementation,
-    RoleKeyKind,
+    RoleName,
     Scalar,
     Simulation,
     Spec,
@@ -63,14 +54,12 @@ from modflow_devtools.spec.schema import (
     Union,
     Variant,
     admits,
-    common_json_schema,
     component_json_schema,
     covering_selector,
     dim_input,
     dim_value,
     iter_files_with_context,
     iter_subfields,
-    load_common,
     split_bound,
 )
 from modflow_devtools.spec.validate import check_strict, validate
@@ -88,16 +77,11 @@ warnings.warn(
 
 __all__ = [
     "CURRENT_SPEC_VERSION",
-    "ENCODING_FLAGS",
-    "HOSTED_BINDINGS",
-    "MODEL_METADATA",
-    "VARIANTS",
     "Array",
     "Block",
     "BlockHeader",
     "CellID",
     "CellModel",
-    "Common",
     "Component",
     "ComponentBase",
     "DimScope",
@@ -127,9 +111,8 @@ __all__ = [
     "PrimaryKey",
     "Record",
     "RemoteSpecRegistry",
-    "Role",
     "RoleImplementation",
-    "RoleKeyKind",
+    "RoleName",
     "RuntimeDim",
     "Scalar",
     "Simulation",
@@ -141,7 +124,6 @@ __all__ = [
     "Variant",
     "admits",
     "check_strict",
-    "common_json_schema",
     "component_json_schema",
     "convert_component",
     "convert_dfns",
@@ -150,7 +132,6 @@ __all__ = [
     "dim_value",
     "iter_files_with_context",
     "iter_subfields",
-    "load_common",
     "split_bound",
     "validate",
 ]

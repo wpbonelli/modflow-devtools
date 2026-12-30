@@ -9,7 +9,6 @@ from modflow_devtools.spec.schema import (
     ComponentBase,
     InputField,
     List,
-    Option,
     Record,
     Spec,
     Union,
@@ -73,59 +72,6 @@ def _valid_logical_sources(cname: str, spec: Spec) -> set[str]:
         if parent in models and models[parent].dependent_variable is not None:
             valid.add(models[parent].dependent_variable)  # type: ignore[arg-type]
     return valid
-
-
-def _validate_options(spec: Spec) -> list[ValidationIssue]:
-    issues: list[ValidationIssue] = []
-    for cname, comp in sorted(spec.components.items()):
-        opt_block = (comp.blocks or {}).get("options")
-        if opt_block is None:
-            continue
-        base_name = spec.base_component(cname)
-        for opt_name, field in opt_block.fields.items():
-            if spec.option(cname, opt_name) is None:
-                issues.append(
-                    ValidationIssue(
-                        check="option_coverage",
-                        subject=f"{cname}.options.{opt_name}",
-                        message=(
-                            f"Option {opt_name!r} has no label on {cname!r} and is not in "
-                            "common.toml"
-                        ),
-                    )
-                )
-            elif field.label is not None:
-                local_opt = Option(
-                    label=field.label,
-                    affects_values=field.affects_values,
-                    notes=field.notes,
-                )
-                common_opt = spec.common.options.get(opt_name)
-                if common_opt is not None and common_opt == local_opt:
-                    issues.append(
-                        ValidationIssue(
-                            check="option_redundant",
-                            subject=f"{cname}.options.{opt_name}",
-                            message=(
-                                f"Option {opt_name!r} on {cname!r} duplicates common.toml; "
-                                "omit label unless overriding"
-                            ),
-                        )
-                    )
-                elif base_name is not None:
-                    base_opt = spec.option(base_name, opt_name)
-                    if base_opt is not None and base_opt == local_opt:
-                        issues.append(
-                            ValidationIssue(
-                                check="option_redundant",
-                                subject=f"{cname}.options.{opt_name}",
-                                message=(
-                                    f"Option {opt_name!r} on variant {cname!r} duplicates "
-                                    f"base {base_name!r}; omit label unless overriding"
-                                ),
-                            )
-                        )
-    return issues
 
 
 def _validate_models(spec: Spec) -> list[ValidationIssue]:
@@ -192,15 +138,7 @@ def _validate_variants(spec: Spec) -> list[ValidationIssue]:
                 )
             )
         opt = spec.option(vname, vspec.option)
-        if opt is None:
-            issues.append(
-                ValidationIssue(
-                    check="variant_option",
-                    subject=f"{vname}.{vspec.option}",
-                    message=f"Variant option {vspec.option!r} is not classified",
-                )
-            )
-        elif opt.label not in ("layout", "mixed"):
+        if opt is not None and opt.label not in ("layout", "mixed"):
             issues.append(
                 ValidationIssue(
                     check="variant_option",
@@ -216,54 +154,20 @@ def _validate_variants(spec: Spec) -> list[ValidationIssue]:
 
 def _validate_roles(spec: Spec) -> list[ValidationIssue]:
     issues: list[ValidationIssue] = []
-    for rname, rspec in sorted(spec.common.roles.items()):
-        if rspec.gate_option is not None and not spec.implementations_of(rname):
-            if rspec.gate_option not in spec.common.options:
-                issues.append(
-                    ValidationIssue(
-                        check="role_gate",
-                        subject=rname,
-                        message=(
-                            f"Role {rname!r}: gate_option {rspec.gate_option!r} is not in "
-                            "common.toml options"
-                        ),
-                    )
-                )
-
     for cname, comp in sorted(spec.components.items()):
         if not comp.roles:
             continue
         opt_block = (comp.blocks or {}).get("options")
         opt_names = set(opt_block.fields) if opt_block is not None else set()
         for rname, impl in sorted(comp.roles.items()):
-            role = spec.common.roles.get(rname)
-            if role is None:
+            if impl.when is not None and impl.when not in opt_names:
                 issues.append(
                     ValidationIssue(
-                        check="role_unknown",
+                        check="role_gate",
                         subject=f"{rname}.{cname}",
-                        message=f"Role {rname!r} is not defined in common.toml",
+                        message=f"Gate option {impl.when!r} is not in {cname}'s options block",
                     )
                 )
-                continue
-            gate = impl.when or role.gate_option
-            if gate is not None:
-                if gate not in opt_names:
-                    issues.append(
-                        ValidationIssue(
-                            check="role_gate",
-                            subject=f"{rname}.{cname}",
-                            message=f"Gate option {gate!r} is not in {cname}'s options block",
-                        )
-                    )
-                if spec.option(cname, gate) is None:
-                    issues.append(
-                        ValidationIssue(
-                            check="role_gate",
-                            subject=f"{rname}.{cname}",
-                            message=f"Gate option {gate!r} is not classified on {cname!r}",
-                        )
-                    )
             if impl.path is not None:
                 target = _resolve_local_path(comp, impl.path)
                 if target is None:
@@ -369,15 +273,7 @@ def _validate_memory(spec: Spec) -> list[ValidationIssue]:
             # 4. encoding_flags must name layout/mixed options on the component.
             for flag in var.encoding_flags or []:
                 opt = spec.option(cname, flag)
-                if opt is None:
-                    issues.append(
-                        ValidationIssue(
-                            check="memory_encoding_flag",
-                            subject=subject,
-                            message=f"encoding_flags entry {flag!r} is not classified",
-                        )
-                    )
-                elif opt.label not in ("layout", "mixed"):
+                if opt is not None and opt.label not in ("layout", "mixed"):
                     issues.append(
                         ValidationIssue(
                             check="memory_encoding_flag",
@@ -420,9 +316,8 @@ def _validate_memory(spec: Spec) -> list[ValidationIssue]:
 
 
 def validate(spec: Spec) -> list[ValidationIssue]:
-    """Check cross-scope consistency across options, models, variants, roles, and memory."""
+    """Check cross-scope consistency across models, variants, roles, and memory."""
     issues: list[ValidationIssue] = []
-    issues.extend(_validate_options(spec))
     issues.extend(_validate_models(spec))
     issues.extend(_validate_variants(spec))
     issues.extend(_validate_roles(spec))

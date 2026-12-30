@@ -124,18 +124,6 @@
           "title": "Affects Values",
           "type": "boolean"
         },
-        "notes": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Notes"
-        },
         "type": {
           "const": "array",
           "default": "array",
@@ -507,18 +495,6 @@
           "title": "Affects Values",
           "type": "boolean"
         },
-        "notes": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Notes"
-        },
         "type": {
           "const": "cellid",
           "default": "cellid",
@@ -673,18 +649,6 @@
           "title": "Affects Values",
           "type": "boolean"
         },
-        "notes": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Notes"
-        },
         "type": {
           "const": "double",
           "default": "double",
@@ -822,18 +786,6 @@
           "default": false,
           "title": "Affects Values",
           "type": "boolean"
-        },
-        "notes": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Notes"
         },
         "type": {
           "const": "file",
@@ -1095,18 +1047,6 @@
           "title": "Affects Values",
           "type": "boolean"
         },
-        "notes": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Notes"
-        },
         "type": {
           "const": "integer",
           "default": "integer",
@@ -1301,18 +1241,6 @@
           "title": "Affects Values",
           "type": "boolean"
         },
-        "notes": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Notes"
-        },
         "type": {
           "const": "keyword",
           "default": "keyword",
@@ -1448,18 +1376,6 @@
           "default": false,
           "title": "Affects Values",
           "type": "boolean"
-        },
-        "notes": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Notes"
         },
         "type": {
           "const": "list",
@@ -1924,6 +1840,14 @@
                   }
                 ]
               },
+              "propertyNames": {
+                "enum": [
+                  "mover_provider",
+                  "mover_receiver",
+                  "bound",
+                  "layer_array_bound"
+                ]
+              },
               "type": "object"
             },
             {
@@ -2168,6 +2092,14 @@
                   {
                     "$ref": "#/$defs/RoleImplementation"
                   }
+                ]
+              },
+              "propertyNames": {
+                "enum": [
+                  "mover_provider",
+                  "mover_receiver",
+                  "bound",
+                  "layer_array_bound"
                 ]
               },
               "type": "object"
@@ -2457,18 +2389,6 @@
           "title": "Affects Values",
           "type": "boolean"
         },
-        "notes": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Notes"
-        },
         "type": {
           "const": "record",
           "default": "record",
@@ -2720,6 +2640,14 @@
                   }
                 ]
               },
+              "propertyNames": {
+                "enum": [
+                  "mover_provider",
+                  "mover_receiver",
+                  "bound",
+                  "layer_array_bound"
+                ]
+              },
               "type": "object"
             },
             {
@@ -2958,18 +2886,6 @@
           "title": "Affects Values",
           "type": "boolean"
         },
-        "notes": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Notes"
-        },
         "type": {
           "const": "string",
           "default": "string",
@@ -3155,18 +3071,6 @@
           "default": false,
           "title": "Affects Values",
           "type": "boolean"
-        },
-        "notes": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Notes"
         },
         "type": {
           "const": "union",

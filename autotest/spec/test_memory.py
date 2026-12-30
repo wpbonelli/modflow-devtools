@@ -9,7 +9,6 @@ from pydantic import ValidationError
 
 from modflow_devtools.dfns.schema import Dfns
 from modflow_devtools.spec import (
-    ENCODING_FLAGS,
     MemoryArray,
     MemoryScalar,
     RuntimeDim,
@@ -18,6 +17,7 @@ from modflow_devtools.spec import (
     convert_dfns,
     validate,
 )
+from modflow_devtools.spec.convert import _ENCODING_FLAGS
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _V2_SNAPSHOTS = _REPO_ROOT / "autotest" / "dfns" / "__snapshots__" / "v2.0.0.dev3"
@@ -140,7 +140,7 @@ def test_encoding_flags_catalog(full_spec: Spec) -> None:
         for vname, var in (comp.memory or {}).items()
         if var.encoding_flags
     }
-    assert found == ENCODING_FLAGS
+    assert found == _ENCODING_FLAGS
     assert full_spec.encoded_variables("gwf-npf") == {
         "k22": ["k22overk"],
         "k33": ["k33overk"],
@@ -212,7 +212,7 @@ def test_runtime_dim_scope_visibility(full_spec: Spec) -> None:
             }
         }
     )
-    modified = Spec(common=full_spec.common, components=comps)
+    modified = Spec(components=comps)
     tvk_rdims = modified.runtime_dims_for("utl-tvk")
     assert {"nsim_rt", "nact_model", "njas_local"} <= tvk_rdims
     gwt_ic_rdims = modified.runtime_dims_for("gwt-ic")
@@ -285,7 +285,7 @@ def test_validator_catches_memory_violations(full_spec: Spec) -> None:
             }
         }
     )
-    bad_spec = Spec(common=full_spec.common, components=comps)
+    bad_spec = Spec(components=comps)
 
     issues = validate(bad_spec)
     checks = {(i.check, i.subject) for i in issues}

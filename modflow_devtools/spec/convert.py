@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from functools import cache
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any, cast, get_args
 
 import tomli
 
@@ -22,7 +22,7 @@ _LEGACY_OPTIONS_PATH = Path(__file__).parent / "_legacy_options.toml"
 # Parent-hosted logical attributes and arrows serialized on binding rows.
 # Keys are (component_name, block_name, file_field_name); model name files
 # (`type == "model"`) are handled uniformly via their `packages` block.
-HOSTED_BINDINGS: dict[tuple[str, str, str], dict[str, str]] = {
+_HOSTED_BINDINGS: dict[tuple[str, str, str], dict[str, str]] = {
     ("sim-nam", "models", "mfname"): {"name": "mname"},
     ("sim-nam", "exchanges", "exgfile"): {"model1": "exgmnamea", "model2": "exgmnameb"},
     ("sim-nam", "solutiongroup", "slnfname"): {"models": "slnmnames"},
@@ -34,7 +34,7 @@ HOSTED_BINDINGS: dict[tuple[str, str, str], dict[str, str]] = {
 }
 
 # Logical model-type metadata not present in legacy DFN files.
-MODEL_METADATA: dict[str, dict[str, Any]] = {
+_MODEL_METADATA: dict[str, dict[str, Any]] = {
     "gwf-nam": {
         "dependent_variable": "head",
         "solution": "sln-ims",
@@ -68,7 +68,7 @@ MODEL_METADATA: dict[str, dict[str, Any]] = {
 }
 
 # Alternate input encodings sharing a base component's logical fields.
-VARIANTS: dict[str, schema.Variant] = {
+_VARIANTS: dict[str, schema.Variant] = {
     "gwf-chdg": schema.Variant(base="gwf-chd", option="readarraygrid"),
     "gwf-drng": schema.Variant(base="gwf-drn", option="readarraygrid"),
     "gwf-evta": schema.Variant(base="gwf-evt", option="readasarrays"),
@@ -87,7 +87,7 @@ _EXTRA_ROLES: dict[str, dict[str, schema.RoleImplementation]] = {
 
 # Layout or mixed options whose active state changes the units or interpretation
 # of the value stored in a runtime memory variable.
-ENCODING_FLAGS: dict[tuple[str, str], list[str]] = {
+_ENCODING_FLAGS: dict[tuple[str, str], list[str]] = {
     ("gwf-npf", "k22"): ["k22overk"],
     ("gwf-npf", "k33"): ["k33overk"],
     ("gwf-sto", "ss"): ["storagecoefficient"],
@@ -141,29 +141,30 @@ _STAGING_VARS = frozenset({"cellid_pkgdata"})
 
 @cache
 def _load_legacy_options() -> dict[str, dict[str, schema.Option]]:
+    """Load option classifications keyed by component name, with shared ones under ``""``."""
     with _LEGACY_OPTIONS_PATH.open("rb") as f:
         raw = tomli.load(f)
+
+    def _options(table: dict[str, dict[str, Any]]) -> dict[str, schema.Option]:
+        return {
+            name: schema.Option(label=o["label"], affects_values=o.get("affects_values", False))
+            for name, o in table.items()
+        }
+
     return {
-        cname: {oname: schema.Option.model_validate(ospec) for oname, ospec in opts.items()}
-        for cname, opts in raw.get("components", {}).items()
+        "": _options(raw.get("common", {})),
+        **{cname: _options(opts) for cname, opts in raw.get("components", {}).items()},
     }
 
 
-def _resolve_legacy_option(
-    cname: str,
-    opt_name: str,
-    common: schema.Common,
-    legacy_options: dict[str, dict[str, schema.Option]],
-) -> schema.Option | None:
-    comp_opts = legacy_options.get(cname)
-    if comp_opts is not None and opt_name in comp_opts:
-        return comp_opts[opt_name]
-    variant = VARIANTS.get(cname)
-    if variant is not None:
-        base_opts = legacy_options.get(variant.base)
-        if base_opts is not None and opt_name in base_opts:
-            return base_opts[opt_name]
-    return common.options.get(opt_name)
+def _legacy_option(cname: str, opt_name: str) -> schema.Option | None:
+    """Classify an option from its component, its variant base, then the shared table."""
+    options = _load_legacy_options()
+    variant = _VARIANTS.get(cname)
+    for owner in (cname, variant.base if variant is not None else None, ""):
+        if owner is not None and opt_name in options.get(owner, {}):
+            return options[owner][opt_name]
+    return None
 
 
 def _convert_pk(pk: legacy.PrimaryKey | None) -> schema.PrimaryKey | None:
@@ -193,7 +194,7 @@ def _hosts_for_file(
 ) -> dict[str, str] | None:
     if component.type == "model" and block_name == "packages" and field_name == "fname":
         return {"name": "pname"}
-    hosts = HOSTED_BINDINGS.get((component.name, block_name, field_name))
+    hosts = _HOSTED_BINDINGS.get((component.name, block_name, field_name))
     return dict(hosts) if hosts is not None else None
 
 
@@ -216,7 +217,6 @@ def _common_field_kwargs(
     if option_meta is not None:
         kwargs["label"] = option_meta.label
         kwargs["affects_values"] = option_meta.affects_values
-        kwargs["notes"] = option_meta.notes
     return kwargs
 
 
@@ -351,25 +351,18 @@ def _convert_header(
     )
 
 
-def _convert_roles(
-    component: LegacyComponent,
-    common: schema.Common,
-) -> dict[str, schema.RoleImplementation] | None:
+def _convert_roles(component: LegacyComponent) -> dict[str, schema.RoleImplementation] | None:
     roles: dict[str, schema.RoleImplementation] = {}
     for rname, key_set in (component.keys or {}).items():
-        if rname not in common.roles:
+        if rname not in get_args(schema.RoleName):
             continue
-        gate = common.roles[rname].gate_option
-        when = None if key_set.when == gate else key_set.when
         path = key_set.path if isinstance(key_set.path, str) else None
         roles[rname] = schema.RoleImplementation(
             path=path,
             bound=key_set.bound,
-            when=when,
+            when=key_set.when,
         )
-    for rname, impl in _EXTRA_ROLES.get(component.name, {}).items():
-        if rname in common.roles:
-            roles[rname] = impl
+    roles.update(_EXTRA_ROLES.get(component.name, {}))
     return roles or None
 
 
@@ -411,14 +404,14 @@ def _stress_bound_columns(blocks: dict[str, schema.Block] | None) -> list[str]:
 
 
 def _parent_model_dependent_var(component: LegacyComponent) -> str | None:
-    if component.name in MODEL_METADATA:
-        return MODEL_METADATA[component.name]["dependent_variable"]
+    if component.name in _MODEL_METADATA:
+        return _MODEL_METADATA[component.name]["dependent_variable"]
     parents = (
         [component.parent] if isinstance(component.parent, str) else list(component.parent or [])
     )
     for parent in parents:
-        if parent in MODEL_METADATA:
-            return MODEL_METADATA[parent]["dependent_variable"]
+        if parent in _MODEL_METADATA:
+            return _MODEL_METADATA[parent]["dependent_variable"]
     return None
 
 
@@ -428,8 +421,6 @@ def _resolve_memory_sources(
     legacy_source: str | list[str] | None,
     blocks: dict[str, schema.Block] | None,
     all_file_fields: set[str],
-    common: schema.Common,
-    legacy_options: dict[str, dict[str, schema.Option]],
 ) -> tuple[str | list[str] | None, str | list[str] | None]:
     cname = legacy_comp.name
     if cname == "gwf-npf" and vname == "condsat":
@@ -477,7 +468,7 @@ def _resolve_memory_sources(
             return None, None
         bname, top_name = _locate_field(blocks, file_source)
         if bname == "options" and top_name is not None:
-            opt = _resolve_legacy_option(cname, top_name, common, legacy_options)
+            opt = _legacy_option(cname, top_name)
             if opt is not None and opt.label in ("directive", "layout"):
                 return None, file_source
             return file_source, file_source
@@ -497,8 +488,6 @@ def _is_settable(
     set_in: Any,
     file_source: str | list[str] | None,
     blocks: dict[str, schema.Block] | None,
-    common: schema.Common,
-    legacy_options: dict[str, dict[str, schema.Option]],
 ) -> bool:
     if readonly or set_in is None or vname in _STAGING_VARS:
         return False
@@ -508,7 +497,7 @@ def _is_settable(
     if isinstance(file_source, str):
         bname, top_name = _locate_field(blocks, file_source)
         if bname == "options" and top_name is not None:
-            opt = _resolve_legacy_option(cname, top_name, common, legacy_options)
+            opt = _legacy_option(cname, top_name)
             if opt is not None and opt.label in ("directive", "layout"):
                 return False
         if bname == "dimensions":
@@ -521,7 +510,7 @@ def _is_settable(
     if bname in ("nonlinear", "linear"):
         return True
     if bname == "options" and top_name is not None and dtype == "double":
-        opt = _resolve_legacy_option(cname, top_name, common, legacy_options)
+        opt = _legacy_option(cname, top_name)
         if opt is not None and opt.label in ("logical", "mixed"):
             return True
     return False
@@ -530,8 +519,6 @@ def _is_settable(
 def _convert_memory(
     legacy_comp: LegacyComponent,
     blocks: dict[str, schema.Block] | None,
-    common: schema.Common,
-    legacy_options: dict[str, dict[str, schema.Option]],
 ) -> tuple[dict[str, mem.RuntimeDim] | None, dict[str, mem.MemoryVariable] | None]:
     runtime_dims: dict[str, mem.RuntimeDim] | None = None
     if legacy_comp.runtime_dims:
@@ -555,8 +542,6 @@ def _convert_memory(
             mv.source,
             blocks,
             all_file_fields,
-            common,
-            legacy_options,
         )
         settable = _is_settable(
             legacy_comp.name,
@@ -567,10 +552,8 @@ def _convert_memory(
             mv.set_in,
             file_source,
             blocks,
-            common,
-            legacy_options,
         )
-        flags = ENCODING_FLAGS.get((legacy_comp.name, vname))
+        flags = _ENCODING_FLAGS.get((legacy_comp.name, vname))
         var_kwargs: dict[str, Any] = {
             "set_in": mv.set_in,
             "settable": settable,
@@ -590,16 +573,8 @@ def _convert_memory(
     return runtime_dims, variables
 
 
-def convert_component(
-    component: LegacyComponent,
-    *,
-    common: schema.Common | None = None,
-) -> schema.Component:
+def convert_component(component: LegacyComponent) -> schema.Component:
     """Convert one legacy ``modflow_devtools.dfns`` component to the unified schema."""
-    common_spec = schema.load_common() if common is None else common
-    legacy_options = _load_legacy_options()
-    comp_opt_table = legacy_options.get(component.name, {})
-
     options_block = (component.blocks or {}).get("options")
     option_names = set(options_block.fields) if options_block is not None else set()
 
@@ -615,11 +590,7 @@ def convert_component(
         for bname, block in component.blocks.items():
             converted_fields: dict[str, schema.InputField] = {}
             for fname, field in block.fields.items():
-                opt_meta: schema.Option | None = None
-                if bname == "options" and fname in comp_opt_table:
-                    candidate = comp_opt_table[fname]
-                    if common_spec.options.get(fname) != candidate:
-                        opt_meta = candidate
+                opt_meta = _legacy_option(component.name, fname) if bname == "options" else None
                 converted_fields[fname] = _convert_field(
                     field, component, bname, option_meta=opt_meta
                 )
@@ -642,8 +613,8 @@ def convert_component(
         else None
     )
 
-    roles = _convert_roles(component, common_spec)
-    runtime_dims, memory_vars = _convert_memory(component, blocks, common_spec, legacy_options)
+    roles = _convert_roles(component)
+    runtime_dims, memory_vars = _convert_memory(component, blocks)
 
     parent = list(component.parent) if isinstance(component.parent, list) else component.parent
     common_kwargs: dict[str, object] = {
@@ -662,7 +633,7 @@ def convert_component(
     if component.type == "simulation":
         return schema.Simulation(**common_kwargs)  # type: ignore[arg-type]
     if component.type == "model":
-        meta = MODEL_METADATA.get(component.name, {})
+        meta = _MODEL_METADATA.get(component.name, {})
         dep_var = getattr(component, "dependent_variable", None)
         if dep_var is None:
             dep_var = meta.get("dependent_variable")
@@ -678,22 +649,15 @@ def convert_component(
             **common_kwargs,  # type: ignore[arg-type]
             multi=pkg.multi,
             subtype=pkg.subtype,
-            variant=VARIANTS.get(component.name),
+            variant=_VARIANTS.get(component.name),
         )
     raise TypeError(f"Unsupported legacy component type: {type(component).__name__}")
 
 
-def convert_dfns(
-    dfns: LegacyDfns,
-    *,
-    common: schema.Common | None = None,
-) -> schema.Spec:
+def convert_dfns(dfns: LegacyDfns) -> schema.Spec:
     """Convert a legacy ``modflow_devtools.dfns.Dfns`` corpus into a unified ``Spec``."""
-    common_spec = schema.load_common() if common is None else common
     return schema.Spec(
-        common=common_spec,
         components={
-            name: convert_component(comp, common=common_spec)
-            for name, comp in sorted(dfns.components.items())
+            name: convert_component(comp) for name, comp in sorted(dfns.components.items())
         },
     )

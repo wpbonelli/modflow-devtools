@@ -13,13 +13,13 @@ import tomli
 from pydantic import BaseModel, ConfigDict, PrivateAttr
 
 from modflow_devtools.spec.convert import convert_dfns
-from modflow_devtools.spec.schema import Common, Spec, load_common
+from modflow_devtools.spec.schema import Spec
 
 if TYPE_CHECKING:
     from modflow_devtools.dfns.registry import RemoteDfnRegistry
     from modflow_devtools.dfns.schema import Dfns as LegacyDfns
 
-_EXCLUDED_STEMS = frozenset({"common", "flopy", "schema", "common.schema"})
+_EXCLUDED_STEMS = frozenset({"common", "flopy", "schema"})
 
 _DirKind = Literal["spec", "legacy_dfn"]
 
@@ -90,36 +90,14 @@ def _inspect_dir(root: Path) -> _DirKind:
     raise FileNotFoundError(f"No spec files found in {root}")
 
 
-def _resolve_common_in_dir(root: Path | None, override: Path | None) -> Common:
-    if override is not None:
-        return Common.load(override)
-    if root is not None:
-        for fname in ("common.toml", "common.json"):
-            candidate = root / fname
-            if candidate.is_file():
-                return Common.load(candidate)
-    return load_common()
-
-
-def _load_spec_from_dir(root: Path, common_override: Path | None) -> Spec:
-    kind = _inspect_dir(root)
-    if kind == "spec":
-        return Spec.load(root, common_path=common_override)
-    common = _resolve_common_in_dir(root, common_override)
-    return convert_dfns(_load_legacy_dfns(root), common=common)
+def _load_spec_from_dir(root: Path) -> Spec:
+    if _inspect_dir(root) == "spec":
+        return Spec.load(root)
+    return convert_dfns(_load_legacy_dfns(root))
 
 
 class SpecRegistry(BaseModel):
     model_config = ConfigDict(arbitrary_types_allowed=True)
-
-    common_path: Path | None = None
-
-    def model_post_init(self, _context: Any) -> None:
-        if self.common_path is not None:
-            object.__setattr__(self, "common_path", self.common_path.expanduser().resolve())
-
-    def common(self) -> Common:
-        return _resolve_common_in_dir(None, self.common_path)
 
     def spec(self) -> Spec:
         raise NotImplementedError
@@ -131,14 +109,10 @@ class LocalSpecRegistry(SpecRegistry):
     path: Path
 
     def model_post_init(self, _context: Any) -> None:
-        super().model_post_init(_context)
         object.__setattr__(self, "path", self.path.expanduser().resolve())
 
-    def common(self) -> Common:
-        return _resolve_common_in_dir(self.path, self.common_path)
-
     def spec(self) -> Spec:
-        return _load_spec_from_dir(self.path, self.common_path)
+        return _load_spec_from_dir(self.path)
 
 
 class RemoteSpecRegistry(SpecRegistry):
@@ -187,46 +161,28 @@ class RemoteSpecRegistry(SpecRegistry):
     def sync(self, force: bool = False) -> None:
         self._dfn_registry().sync(force=force)
 
-    def common(self) -> Common:
-        """Load shared common metadata without triggering a network request."""
-        return _resolve_common_in_dir(self._cached_dir(), self.common_path)
-
     def spec(self) -> Spec:
-        return _load_spec_from_dir(self._resolve_cache_dir(), self.common_path)
+        return _load_spec_from_dir(self._resolve_cache_dir())
 
     @classmethod
-    def from_ids(
-        cls,
-        *ids: str,
-        common_path: str | PathLike[str] | None = None,
-    ) -> dict[str, RemoteSpecRegistry]:
-        cp = Path(common_path) if common_path is not None else None
+    def from_ids(cls, *ids: str) -> dict[str, RemoteSpecRegistry]:
         registries: dict[str, RemoteSpecRegistry] = {}
         for release_id in ids:
-            registry = cls(release_id=release_id, common_path=cp)
+            registry = cls(release_id=release_id)
             if _auto_sync() and registry.cached_tag() is None:
                 registry.sync()
             registries[release_id] = registry
         return registries
 
     @classmethod
-    def load(
-        cls,
-        path: str | PathLike[str],
-        common_path: str | PathLike[str] | None = None,
-    ) -> dict[str, RemoteSpecRegistry]:
+    def load(cls, path: str | PathLike[str]) -> dict[str, RemoteSpecRegistry]:
         dfn_cls = _import_dfns_registry()
-        cp = Path(common_path) if common_path is not None else None
-        return {rid: cls(release_id=rid, common_path=cp) for rid in dfn_cls.load(path)}
+        return {rid: cls(release_id=rid) for rid in dfn_cls.load(path)}
 
     @classmethod
-    def load_default(
-        cls,
-        common_path: str | PathLike[str] | None = None,
-    ) -> dict[str, RemoteSpecRegistry]:
+    def load_default(cls) -> dict[str, RemoteSpecRegistry]:
         dfn_cls = _import_dfns_registry()
-        cp = Path(common_path) if common_path is not None else None
-        return {rid: cls(release_id=rid, common_path=cp) for rid in dfn_cls.load_default()}
+        return {rid: cls(release_id=rid) for rid in dfn_cls.load_default()}
 
 
 __all__ = [

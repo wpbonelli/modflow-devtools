@@ -16,7 +16,6 @@ from modflow_devtools.spec import (
     Block,
     BlockHeader,
     CellID,
-    Common,
     File,
     ForeignKey,
     InputDim,
@@ -24,11 +23,9 @@ from modflow_devtools.spec import (
     Keyword,
     List,
     Model,
-    Option,
     Package,
     PrimaryKey,
     Record,
-    Role,
     RoleImplementation,
     Simulation,
     Spec,
@@ -36,17 +33,14 @@ from modflow_devtools.spec import (
     Union,
     Variant,
     check_strict,
-    common_json_schema,
     component_json_schema,
     convert_dfns,
-    load_common,
     validate,
 )
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _V2_SNAPSHOTS = _REPO_ROOT / "autotest" / "dfns" / "__snapshots__" / "v2.0.0.dev3"
 _SCHEMA_JSON = _REPO_ROOT / "modflow_devtools" / "spec" / "schema.json"
-_COMMON_SCHEMA_JSON = _REPO_ROOT / "modflow_devtools" / "spec" / "common.schema.json"
 
 
 @pytest.fixture(scope="module")
@@ -57,17 +51,6 @@ def legacy_dfns() -> Dfns:
 @pytest.fixture(scope="module")
 def full_spec(legacy_dfns: Dfns) -> Spec:
     return convert_dfns(legacy_dfns)
-
-
-def test_load_packaged_common() -> None:
-    common = load_common()
-    assert set(common.roles) == {
-        "mover_provider",
-        "mover_receiver",
-        "bound",
-        "layer_array_bound",
-    }
-    assert len(common.options) >= 25
 
 
 def test_convert_full_corpus_and_validate(legacy_dfns: Dfns, full_spec: Spec) -> None:
@@ -87,17 +70,14 @@ def test_render_invariance_across_full_corpus(legacy_dfns: Dfns, full_spec: Spec
 
 def test_toml_roundtrip_full_corpus(full_spec: Spec, tmp_path: Path) -> None:
     written = full_spec.dump_dir(tmp_path)
-    assert len(written) == len(full_spec.components) + 1
-    assert (tmp_path / "common.toml").is_file()
+    assert len(written) == len(full_spec.components)
     reloaded = Spec.load(tmp_path)
     assert reloaded == full_spec
 
 
-def test_schema_json_files_up_to_date() -> None:
+def test_schema_json_up_to_date() -> None:
     assert _SCHEMA_JSON.is_file()
     assert json.loads(_SCHEMA_JSON.read_text(encoding="utf-8")) == component_json_schema()
-    assert _COMMON_SCHEMA_JSON.is_file()
-    assert json.loads(_COMMON_SCHEMA_JSON.read_text(encoding="utf-8")) == common_json_schema()
 
 
 def test_spec_import_emits_only_its_own_warning() -> None:
@@ -136,6 +116,12 @@ def test_logical_queries_across_corpus(full_spec: Spec) -> None:
         "gwf-sfr",
         "gwf-uzf",
     }
+    assert all(
+        impl.when == "mover"
+        for role in ("mover_provider", "mover_receiver")
+        for impl in full_spec.implementations_of(role).values()
+    )
+    assert full_spec.classify_option("gwf-rcha", "save_flows").label == "directive"
 
     assert full_spec.base_component("utl-spc") is None
     assert full_spec.base_component("utl-spca") == "utl-spc"
@@ -274,13 +260,17 @@ def test_preserves_developmode_and_local_bound_fks(full_spec: Spec) -> None:
 
 
 def test_option_field_placement_and_validation() -> None:
-    # affects_values and notes require label.
-    with pytest.raises(ValidationError, match="require label"):
+    with pytest.raises(ValidationError, match="requires label"):
         Keyword(name="k22overk", affects_values=True)
-    with pytest.raises(ValidationError, match="require label"):
-        Keyword(name="k22overk", notes="needs label")
 
-    # Option attributes outside the options block are rejected.
+    # A top-level field of the options block requires a label.
+    with pytest.raises(ValidationError, match="requires a label"):
+        Package(
+            name="gwf-bad",
+            blocks={"options": Block(name="options", fields={"newton": Keyword(name="newton")})},
+        )
+
+    # A label outside the options block is rejected.
     with pytest.raises(ValidationError, match="top-level fields of the 'options' block"):
         Package(
             name="gwf-bad",
@@ -292,7 +282,7 @@ def test_option_field_placement_and_validation() -> None:
             },
         )
 
-    # Option attributes on nested subfields inside the options block are rejected.
+    # A label on a nested subfield inside the options block is rejected.
     with pytest.raises(ValidationError, match="top-level fields of the 'options' block"):
         Package(
             name="gwf-bad",
@@ -311,79 +301,26 @@ def test_option_field_placement_and_validation() -> None:
         )
 
 
-def test_option_resolution_and_redundancy_validation() -> None:
-    common = Common(options={"save_flows": Option(label="directive")})
-    base = Package(
-        name="gwf-wel",
+def test_option_classification_is_read_from_the_field() -> None:
+    pkg = Package(
+        name="gwf-npf",
         blocks={
             "options": Block(
                 name="options",
                 fields={
-                    "save_flows": Keyword(name="save_flows"),
-                    "auto_flow_reduce": Keyword(name="auto_flow_reduce", label="logical"),
+                    "save_flows": Keyword(name="save_flows", label="directive"),
+                    "k22overk": Keyword(name="k22overk", label="layout", affects_values=True),
                 },
             )
         },
     )
-    variant = Package(
-        name="gwf-welg",
-        variant=Variant(base="gwf-wel", option="readarraygrid"),
-        blocks={
-            "options": Block(
-                name="options",
-                fields={
-                    "readarraygrid": Keyword(name="readarraygrid", label="layout"),
-                    "auto_flow_reduce": Keyword(name="auto_flow_reduce"),
-                },
-            )
-        },
-    )
-    override = Package(
-        name="gwf-foo",
-        blocks={
-            "options": Block(
-                name="options",
-                fields={"save_flows": Keyword(name="save_flows", label="logical")},
-            )
-        },
-    )
-    spec = Spec(
-        common=common,
-        components={"gwf-wel": base, "gwf-welg": variant, "gwf-foo": override},
-    )
-    assert spec.classify_option("gwf-wel", "save_flows").label == "directive"
-    assert spec.classify_option("gwf-wel", "auto_flow_reduce").label == "logical"
-    assert spec.classify_option("gwf-welg", "auto_flow_reduce").label == "logical"
-    assert spec.classify_option("gwf-foo", "save_flows").label == "logical"
-    assert validate(spec) == []
-
-    # Redundant duplicate of common.toml option is flagged.
-    dup_pkg = Package(
-        name="gwf-dup",
-        blocks={
-            "options": Block(
-                name="options",
-                fields={"save_flows": Keyword(name="save_flows", label="directive")},
-            )
-        },
-    )
-    issues = validate(Spec(common=common, components={"gwf-dup": dup_pkg}))
-    assert [i.check for i in issues] == ["option_redundant"]
-
-    # Unmapped option is flagged.
-    unmapped_pkg = Package(
-        name="gwf-unmapped",
-        blocks={
-            "options": Block(
-                name="options",
-                fields={"unknown_opt": Keyword(name="unknown_opt")},
-            )
-        },
-    )
-    issues = validate(Spec(common=Common(), components={"gwf-unmapped": unmapped_pkg}))
-    assert [i.check for i in issues] == ["option_coverage"]
-    with pytest.raises(ValueError, match="unknown_opt"):
-        check_strict(Spec(common=Common(), components={"gwf-unmapped": unmapped_pkg}))
+    spec = Spec(components={"gwf-npf": pkg})
+    assert spec.classify_option("gwf-npf", "save_flows").label == "directive"
+    assert spec.classify_option("gwf-npf", "k22overk").affects_values
+    assert spec.option("gwf-npf", "newton") is None
+    assert spec.option("gwf-sto", "save_flows") is None
+    with pytest.raises(KeyError, match="newton"):
+        spec.classify_option("gwf-npf", "newton")
 
 
 def test_role_implementation_and_variant_validation() -> None:
@@ -398,35 +335,31 @@ def test_role_implementation_and_variant_validation() -> None:
     with pytest.raises(ValidationError, match=r"block\.field"):
         RoleImplementation(path="not_a_path")
 
-    # Bad variants: self-reference, chained variant, non-layout option.
-    common = Common(
-        options={
-            "readasarrays": Option(label="layout"),
-            "save_flows": Option(label="directive"),
-        }
-    )
+    with pytest.raises(ValidationError):
+        Package(name="gwf-bad", roles={"not_a_role": RoleImplementation(bound="maxbound")})
+
+    # Bad variant: self-reference and non-layout option.
     bad_self = Package(
         name="gwf-rcha",
         variant=Variant(base="gwf-rcha", option="save_flows"),
         blocks={
-            "options": Block(name="options", fields={"save_flows": Keyword(name="save_flows")})
+            "options": Block(
+                name="options",
+                fields={"save_flows": Keyword(name="save_flows", label="directive")},
+            )
         },
     )
-    issues = validate(Spec(common=common, components={"gwf-rcha": bad_self}))
+    issues = validate(Spec(components={"gwf-rcha": bad_self}))
     assert {i.check for i in issues} == {"variant_base", "variant_option"}
 
     # Bad role gate and missing bound dim.
-    role_common = Common(
-        roles={"mover_provider": Role(key_kind="index", gate_option="mover")},
-        options={"mover": Option(label="logical")},
-    )
     exg = Package(
         name="exg-foo",
         parent="sim-nam",
         subtype="exchange",
-        roles={"mover_provider": RoleImplementation(bound="missing_dim")},
+        roles={"mover_provider": RoleImplementation(bound="missing_dim", when="mover")},
     )
-    issues = validate(Spec(common=role_common, components={"exg-foo": exg}))
+    issues = validate(Spec(components={"exg-foo": exg}))
     assert {i.check for i in issues} == {"role_gate", "role_bound"}
 
 

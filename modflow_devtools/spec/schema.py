@@ -35,9 +35,6 @@ from pydantic.json_schema import SkipJsonSchema
 from modflow_devtools.spec._common import CURRENT_SPEC_VERSION, to_toml_safe
 from modflow_devtools.spec.memory import DimScope, MemoryVariable, RuntimeDim
 
-_DEFAULT_COMMON_PATH = Path(__file__).parent / "common.toml"
-_SCHEMA_JSON_NAMES = frozenset({"schema.json", "common.schema.json"})
-
 _IDENT_RE = re.compile(r"^[A-Za-z_]\w*$")
 _DIM_RE = re.compile(r"^[A-Za-z_]\w*$")
 _LEN_CALL_RE = re.compile(r"^len\([A-Za-z_]\w*\)$")
@@ -52,7 +49,7 @@ _SHAPE_FORMS = (
 )
 
 OptionLabel = Literal["logical", "layout", "directive", "mixed"]
-RoleKeyKind = Literal["index", "pk", "ncpl_align"]
+RoleName = Literal["mover_provider", "mover_receiver", "bound", "layer_array_bound"]
 Index = bool | Literal["signed"]
 CellModel = Literal["model1", "model2"] | None
 PeriodPersistence = Literal["none", "replace", "per_array", "per_setting"]
@@ -66,17 +63,6 @@ class Option(BaseModel):
     label: OptionLabel
     affects_values: bool = False
     """Whether the option changes what stored values of other fields mean."""
-    notes: str | None = None
-
-
-class Role(BaseModel):
-    """Cross-component interface definition in ``common.toml``."""
-
-    model_config = ConfigDict(frozen=True, extra="forbid")
-
-    key_kind: RoleKeyKind
-    gate_option: str | None = None
-    description: str | None = None
 
 
 class RoleImplementation(BaseModel):
@@ -148,46 +134,6 @@ class Variant(BaseModel):
     option: str
 
 
-class Common(BaseModel):
-    """Corpus-level shared metadata stored in ``common.toml``."""
-
-    model_config = ConfigDict(frozen=True, extra="forbid")
-
-    schema_version: str = CURRENT_SPEC_VERSION
-    roles: dict[str, Role] = PydanticField(default_factory=dict)
-    options: dict[str, Option] = PydanticField(default_factory=dict)
-
-    def dump_toml(self) -> str:
-        raw = self.model_dump(exclude_defaults=True, exclude_none=True)
-        raw["schema_version"] = self.schema_version
-        return tomli_w.dumps(to_toml_safe(raw))
-
-    @classmethod
-    def load(cls, path: str | PathLike[str] | None = None) -> Common:
-        target = _DEFAULT_COMMON_PATH if path is None else Path(path).expanduser().resolve()
-        if target.is_dir():
-            if (target / "common.toml").is_file():
-                target = target / "common.toml"
-            elif (target / "common.json").is_file():
-                target = target / "common.json"
-            else:
-                raise FileNotFoundError(f"No common.toml or common.json found in {target}")
-        if not target.is_file():
-            raise FileNotFoundError(f"Common spec file does not exist: {target}")
-        if target.suffix == ".json":
-            with target.open("r", encoding="utf-8") as f:
-                data = json.load(f)
-        else:
-            with target.open("rb") as f:
-                data = tomli.load(f)
-        return cls.model_validate(data)
-
-
-def load_common(path: str | PathLike[str] | None = None) -> Common:
-    """Load corpus-level shared metadata (bundled ``common.toml`` by default)."""
-    return Common.load(path)
-
-
 class InputFieldBase(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -204,7 +150,6 @@ class InputFieldBase(BaseModel):
     deprecated: str | None = None
     label: OptionLabel | None = None
     affects_values: bool = False
-    notes: str | None = None
 
     @field_validator("when")
     @classmethod
@@ -223,10 +168,8 @@ class InputFieldBase(BaseModel):
 
     @model_validator(mode="after")
     def _check_option_attrs(self) -> InputFieldBase:
-        if self.label is None and (self.affects_values or self.notes is not None):
-            raise ValueError(
-                f"{type(self).__name__} {self.name!r}: affects_values and notes require label"
-            )
+        if self.label is None and self.affects_values:
+            raise ValueError(f"{type(self).__name__} {self.name!r}: affects_values requires label")
         return self
 
     @model_serializer(mode="wrap")
@@ -1258,7 +1201,7 @@ class ComponentBase(BaseModel):
     developmode: bool = False
     dims: dict[str, InputDim] | None = None
     runtime_dims: dict[str, RuntimeDim] | None = None
-    roles: dict[str, RoleImplementationT] | None = None
+    roles: dict[RoleName, RoleImplementationT] | None = None
     blocks: dict[str, Block] | None = None
     observations: dict[str, ObservationField] | None = None
     memory: dict[str, MemoryVariable] | None = None
@@ -1284,29 +1227,31 @@ class ComponentBase(BaseModel):
         return v
 
     @model_validator(mode="after")
-    def _check_option_field_placement(self) -> ComponentBase:
-        def _reject_option_attrs(field: InputField, location: str) -> None:
-            if field.label is not None or field.affects_values or field.notes is not None:
+    def _check_option_labels(self) -> ComponentBase:
+        def _reject_label(field: InputField, location: str) -> None:
+            if field.label is not None:
                 raise ValueError(
-                    f"{self.name}: {location} field {field.name!r}: option classification "
-                    "attributes (label, affects_values, notes) are only valid on top-level "
-                    "fields of the 'options' block"
+                    f"{self.name}: {location} field {field.name!r}: label is only valid on "
+                    "top-level fields of the 'options' block"
                 )
 
         for bname, block in (self.blocks or {}).items():
             if block.header is not None:
                 for f in iter_subfields(block.header.field):
-                    _reject_option_attrs(f, f"block {bname!r} header")
+                    _reject_label(f, f"block {bname!r} header")
             for field in block.fields.values():
+                subfields = list(iter_subfields(field))
                 if bname == "options":
-                    for sub in list(iter_subfields(field))[1:]:
-                        _reject_option_attrs(sub, "nested options")
-                else:
-                    for sub in iter_subfields(field):
-                        _reject_option_attrs(sub, f"block {bname!r}")
+                    if field.label is None:
+                        raise ValueError(
+                            f"{self.name}: options field {field.name!r} requires a label"
+                        )
+                    subfields = subfields[1:]
+                for sub in subfields:
+                    _reject_label(sub, f"block {bname!r}")
         for obs_name, obs_field in (self.observations or {}).items():
             for sub in iter_subfields(obs_field):
-                _reject_option_attrs(sub, f"observation {obs_name!r}")
+                _reject_label(sub, f"observation {obs_name!r}")
         return self
 
     @model_serializer(mode="wrap")
@@ -1855,21 +1800,23 @@ def _field_option(component: ComponentBase, option_name: str) -> Option | None:
     field = opt_block.fields.get(option_name)
     if field is None or field.label is None:
         return None
-    return Option(label=field.label, affects_values=field.affects_values, notes=field.notes)
+    return Option(label=field.label, affects_values=field.affects_values)
 
 
 class Spec(BaseModel):
-    """Complete MODFLOW 6 specification: shared metadata plus per-component specs."""
+    """Complete MODFLOW 6 specification: one spec per component."""
 
     model_config = ConfigDict(extra="forbid")
 
-    common: Common = PydanticField(default_factory=Common)
     components: dict[str, Component] = PydanticField(default_factory=dict)
 
     @computed_field  # type: ignore[prop-decorator]
     @property
     def schema_version(self) -> str:
-        return self.common.schema_version
+        for c in self.components.values():
+            if c.schema_version is not None:
+                return c.schema_version
+        return CURRENT_SPEC_VERSION
 
     @property
     def root(self) -> Simulation | None:
@@ -1917,20 +1864,9 @@ class Spec(BaseModel):
         return family
 
     def option(self, component_name: str, option_name: str) -> Option | None:
-        """Resolve an option's classification: component, variant base, then common."""
+        """Return the classification of an option of a component, or None if absent."""
         comp = self.components.get(component_name)
-        if comp is not None:
-            opt = _field_option(comp, option_name)
-            if opt is not None:
-                return opt
-        base_name = self.base_component(component_name)
-        if base_name is not None:
-            base = self.components.get(base_name)
-            if base is not None:
-                opt = _field_option(base, option_name)
-                if opt is not None:
-                    return opt
-        return self.common.options.get(option_name)
+        return None if comp is None else _field_option(comp, option_name)
 
     def classify_option(self, component_name: str, option_name: str) -> Option:
         spec = self.option(component_name, option_name)
@@ -1940,7 +1876,7 @@ class Spec(BaseModel):
             )
         return spec
 
-    def roles_for(self, component_name: str) -> dict[str, RoleImplementation]:
+    def roles_for(self, component_name: str) -> dict[RoleName, RoleImplementation]:
         comp = self.components.get(component_name)
         if comp is None or not comp.roles:
             return {}
@@ -2034,7 +1970,7 @@ class Spec(BaseModel):
 
     @model_validator(mode="after")
     def _validate_collection(self) -> Spec:
-        versions = {self.common.schema_version}
+        versions: set[str] = set()
         for key, comp in self.components.items():
             if key != comp.name:
                 raise ValueError(
@@ -2044,8 +1980,7 @@ class Spec(BaseModel):
                 versions.add(comp.schema_version)
         if len(versions) > 1:
             raise ValueError(
-                "All components and common.toml must share the same schema_version; "
-                f"found: {sorted(versions)}"
+                f"All components must share the same schema_version; found: {sorted(versions)}"
             )
         return self
 
@@ -2070,9 +2005,6 @@ class Spec(BaseModel):
         out_dir = Path(path).expanduser().resolve()
         out_dir.mkdir(parents=True, exist_ok=True)
         written: list[Path] = []
-        common_path = out_dir / "common.toml"
-        common_path.write_text(self.common.dump_toml(), encoding="utf-8")
-        written.append(common_path)
         for name, comp in sorted(self.components.items()):
             out_path = out_dir / f"{name}.toml"
             out_path.write_text(
@@ -2083,29 +2015,13 @@ class Spec(BaseModel):
         return written
 
     @classmethod
-    def load(
-        cls,
-        path: str | PathLike[str],
-        *,
-        common_path: str | PathLike[str] | None = None,
-    ) -> Spec:
+    def load(cls, path: str | PathLike[str]) -> Spec:
         src = Path(path).expanduser().resolve()
         if not src.is_dir():
             raise FileNotFoundError(f"Spec directory does not exist: {src}")
 
-        if common_path is not None:
-            common = Common.load(common_path)
-        elif (src / "common.toml").is_file():
-            common = Common.load(src / "common.toml")
-        elif (src / "common.json").is_file():
-            common = Common.load(src / "common.json")
-        else:
-            common = load_common()
-
-        toml_paths = sorted(p for p in src.glob("*.toml") if p.stem != "common")
-        json_paths = sorted(
-            p for p in src.glob("*.json") if p.name not in _SCHEMA_JSON_NAMES and p.stem != "common"
-        )
+        toml_paths = sorted(src.glob("*.toml"))
+        json_paths = sorted(p for p in src.glob("*.json") if p.name != "schema.json")
         components: dict[str, Any] = {}
         if toml_paths:
             for p in toml_paths:
@@ -2119,7 +2035,7 @@ class Spec(BaseModel):
                     data = json.load(f)
                 _inject_names(data)
                 components[data["name"]] = data
-        return cls(common=common, components=components)
+        return cls(components=components)
 
 
 def component_json_schema() -> dict[str, Any]:
@@ -2134,19 +2050,5 @@ def component_json_schema() -> dict[str, Any]:
         "description": (
             "Unified per-component schema for MODFLOW 6 (logical, input-file, and runtime memory)."
         ),
-        **schema,
-    }
-
-
-def common_json_schema() -> dict[str, Any]:
-    schema = TypeAdapter(Common).json_schema()
-    return {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "$id": (
-            "https://raw.githubusercontent.com/MODFLOW-ORG/modflow-devtools/main/"
-            "modflow_devtools/spec/common.schema.json"
-        ),
-        "title": "MODFLOW 6 shared specification",
-        "description": "Corpus-level shared roles and common option classifications.",
         **schema,
     }
