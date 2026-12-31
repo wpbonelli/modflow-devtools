@@ -377,10 +377,15 @@ class CellID(InputFieldBase):
 
 class File(InputFieldBase):
     type: Literal["file"] = PydanticField(default="file", frozen=True)
-    direction: Literal["in", "out"]
-    direction_keyword: bool = True
+    direction: Literal["in", "out"] | None = None
     component: str | list[str] | None = None
     columns: dict[FileColumn, str] | None = None
+
+    @model_validator(mode="after")
+    def _check_direction(self) -> File:
+        if self.direction is None and self.component is None:
+            raise ValueError(f"File {self.name!r}: requires a direction or a component")
+        return self
 
     @model_validator(mode="after")
     def _check_columns(self) -> File:
@@ -388,10 +393,8 @@ class File(InputFieldBase):
             return self
         if not self.columns:
             raise ValueError(f"File {self.name!r}: columns must not be empty when set")
-        if self.direction != "in" or self.component is None:
-            raise ValueError(
-                f"File {self.name!r}: columns requires direction='in' and a bound component"
-            )
+        if self.direction == "out" or self.component is None:
+            raise ValueError(f"File {self.name!r}: columns requires an input file with a component")
         for sibling in self.columns.values():
             if not _IDENT_RE.match(sibling):
                 raise ValueError(
@@ -586,7 +589,7 @@ def _render_shape(field: Array) -> str:
 
 def _render_file(field: File) -> str:
     path = f"<{field.name}>"
-    if field.direction_keyword:
+    if field.direction is not None:
         path = f"{'FILEIN' if field.direction == 'in' else 'FILEOUT'} {path}"
     return _tag(field, path)
 
@@ -1443,7 +1446,7 @@ def _validate_file_links(component: ComponentBase, spec: Spec) -> None:
             if file_field.component is None:
                 continue
             where = f"{component.name}: File {file_field.name!r}"
-            if file_field.direction != "in":
+            if file_field.direction == "out":
                 raise ValueError(f"{where}: only an input file may link a component")
             targets = [
                 n

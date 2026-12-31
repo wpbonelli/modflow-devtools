@@ -533,8 +533,7 @@ If the path leads to another component's input file, `component` says which comp
 
 | Attribute | Type | Default | Description |
 |---|---|---|---|
-| `direction` | string | required | `"in"` or `"out"`. |
-| `direction_keyword` | bool | `true` | Whether `FILEIN` or `FILEOUT` precedes the path. |
+| `direction` | string | `null` | `"in"` if `FILEIN` precedes the path, `"out"` if `FILEOUT` does. Omit for an input file with neither, as in name files. Requires `component` if omitted. |
 | `component` | string or list | `null` | The component whose definition describes the file's contents. Input files only. Accepts the same values as [`parent`](#parent). |
 | `columns` | table | `null` | Neighboring columns that describe the file's component. Requires `component`. See below. |
 
@@ -549,8 +548,6 @@ tagged = false
 [blocks.exchanges.exchanges.fields.exgfile]
 type = "file"
 tagged = false
-direction = "in"
-direction_keyword = false
 component = "exchange"
 columns = { ftype = "exgtype", model1 = "exgmnamea", model2 = "exgmnameb" }
 

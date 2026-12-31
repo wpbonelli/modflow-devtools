@@ -6,6 +6,7 @@ import json
 import subprocess
 import sys
 from pathlib import Path
+from typing import Literal
 
 import pytest
 from pydantic import ValidationError
@@ -431,6 +432,27 @@ def test_role_implementation_and_variant_validation() -> None:
     assert {i.check for i in issues} == {"role_gate", "role_bound"}
 
 
+@pytest.mark.parametrize(
+    "direction,rendered",
+    [("in", "FILEIN <fname>"), ("out", "FILEOUT <fname>"), (None, "<fname>")],
+)
+def test_file_direction_is_its_keyword(
+    direction: Literal["in", "out"] | None, rendered: str
+) -> None:
+    file = File(name="fname", tagged=False, direction=direction, component="package")
+    record = Record(
+        name="record", label="directive", fields={"foo6": Keyword(name="foo6"), "fname": file}
+    )
+    options = Block(name="options", fields={"record": record})
+    package = Package(name="gwf-foo", blocks={"options": options})
+    assert f"FOO6 {rendered}" in package.render()
+
+
+def test_file_without_direction_requires_component() -> None:
+    with pytest.raises(ValidationError, match="requires a direction or a component"):
+        File(name="fname")
+
+
 def test_rejects_cross_component_fk_and_legacy_attrs() -> None:
     with pytest.raises(ValidationError, match=r"local 'block\.field'"):
         ForeignKey(path="sim-nam.models.mname")
@@ -458,7 +480,7 @@ def test_rejects_cross_component_fk_and_legacy_attrs() -> None:
 
 
 def test_rejects_invalid_columns_cellid_model_persistence_and_shapes() -> None:
-    with pytest.raises(ValidationError, match="direction='in'"):
+    with pytest.raises(ValidationError, match="input file with a component"):
         File(name="out", direction="out", columns={"ftype": "ftype"})
     with pytest.raises(ValidationError, match="columns cannot reference"):
         File(name="fname", direction="in", component="package", columns={"ftype": "fname"})
@@ -477,9 +499,7 @@ def test_rejects_invalid_columns_cellid_model_persistence_and_shapes() -> None:
                             "mtype": String(name="mtype", tagged=False),
                             "mfname": File(
                                 name="mfname",
-                                direction="in",
                                 tagged=False,
-                                direction_keyword=False,
                                 component="model",
                                 columns={"ftype": "mtype", "model1": "missing_col"},
                             ),

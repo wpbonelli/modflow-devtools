@@ -255,8 +255,7 @@ def _convert_field(
             return schema.File(
                 **common,  # type: ignore[arg-type]
                 tagged=f.tagged,
-                direction=f.direction,
-                direction_keyword=f.direction_keyword,
+                direction=f.direction if f.direction_keyword else None,
                 component=list(f.component) if isinstance(f.component, list) else f.component,
                 columns=_columns_for_file(component, field.name, f.component_ftype),
             )

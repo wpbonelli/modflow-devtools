@@ -768,17 +768,20 @@
           "type": "string"
         },
         "direction": {
-          "enum": [
-            "in",
-            "out"
+          "anyOf": [
+            {
+              "enum": [
+                "in",
+                "out"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
           ],
-          "title": "Direction",
-          "type": "string"
-        },
-        "direction_keyword": {
-          "default": true,
-          "title": "Direction Keyword",
-          "type": "boolean"
+          "default": null,
+          "title": "Direction"
         },
         "component": {
           "anyOf": [
@@ -822,8 +825,7 @@
         }
       },
       "required": [
-        "name",
-        "direction"
+        "name"
       ],
       "title": "File",
       "type": "object"
