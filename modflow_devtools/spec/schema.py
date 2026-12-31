@@ -37,7 +37,7 @@ from pydantic.json_schema import SkipJsonSchema
 
 from modflow_devtools.dims import _LOCAL_LOOKUP_RE, split_bound
 from modflow_devtools.spec._common import CURRENT_SPEC_VERSION, to_toml_safe
-from modflow_devtools.spec.memory import DimScope, MemoryVariable, RuntimeDim
+from modflow_devtools.spec.memory import DimScope, MemoryVariable, RuntimeDim, RuntimeDimT
 
 _IDENT_RE = re.compile(r"^[A-Za-z_]\w*$")
 _DIM_RE = re.compile(r"^[A-Za-z_]\w*$")
@@ -749,6 +749,16 @@ class InputDim(BaseModel):
     scope: DimScope = "component"
 
 
+InputDimT = Annotated[
+    InputDim,
+    BeforeValidator(
+        lambda v: {"value": v} if isinstance(v, str) else v,
+        json_schema_input_type=str | InputDim,
+    ),
+    PlainSerializer(lambda dim: dim.value if dim.scope == "component" else dim.model_dump()),
+]
+
+
 def _parents_as_set(parent: str | list[str] | None) -> set[str]:
     if parent is None:
         return set()
@@ -1112,8 +1122,8 @@ class ComponentBase(BaseModel):
     parent: str | list[str] | None = None
     ftype: str | None = None
     developmode: bool = False
-    dims: dict[str, InputDim] | None = None
-    runtime_dims: dict[str, RuntimeDim] | None = None
+    dims: dict[str, InputDimT] | None = None
+    runtime_dims: dict[str, RuntimeDimT] | None = None
     roles: dict[RoleName, RoleImplementationT] | None = None
     blocks: dict[str, Block] | None = None
     observations: dict[str, ObservationField] | None = None

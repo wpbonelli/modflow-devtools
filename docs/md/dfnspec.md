@@ -62,11 +62,11 @@ ftype = "CHD6"
 multi = true
 subtype = "stress"
 
-[dims.maxbound]
-value = "maxbound"
+[dims]
+maxbound = "maxbound"
 
-[runtime_dims.nbound]
-set_in = "rp"
+[runtime_dims]
+nbound = "rp"
 
 [blocks.options.boundnames]
 type = "keyword"
@@ -757,6 +757,8 @@ The `[dims]` section defines dimensions that can be worked out from input.
 | `value` | string | required | Expression giving the dimension's value. |
 | `scope` | string | `"component"` | Which components can use the dimension. |
 
+A dimension with the default `scope` can be given as just its `value`, as in `maxbound = "maxbound"`.
+
 A `value` is one of:
 
 | Expression | Meaning | Example |
@@ -923,11 +925,13 @@ Each entry in `[runtime_dims]` declares a dimension established when MODFLOW 6 r
 | `set_in` | string | required | Hook where the dimension is first established. |
 | `scope` | string | `"component"` | Which components can use the dimension: `"component"`, `"model"`, or `"simulation"`. |
 
+A dimension with the default `scope` can be given as just its `set_in`:
+
 ```toml
 # gwf-chd
 [runtime_dims]
-nbound = { set_in = "rp" }
-ncolbnd = { set_in = "ar" }
+nbound = "rp"
+ncolbnd = "ar"
 ```
 
 ### Memory variable attributes
@@ -1060,7 +1064,7 @@ Optional columns at the end of a list row. The number of auxiliary columns is th
 ```toml
 # gwf-chd
 [dims]
-auxiliary = { value = "len(auxiliary)" }
+auxiliary = "len(auxiliary)"
 
 [blocks.options]
 auxiliary = { type = "array", dtype = "string", optional = true, label = "logical" }

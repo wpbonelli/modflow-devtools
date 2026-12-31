@@ -1853,7 +1853,14 @@
           "anyOf": [
             {
               "additionalProperties": {
-                "$ref": "#/$defs/InputDim"
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "$ref": "#/$defs/InputDim"
+                  }
+                ]
               },
               "type": "object"
             },
@@ -1868,7 +1875,23 @@
           "anyOf": [
             {
               "additionalProperties": {
-                "$ref": "#/$defs/RuntimeDim"
+                "anyOf": [
+                  {
+                    "enum": [
+                      "ar",
+                      "mc",
+                      "rp",
+                      "ad",
+                      "fc",
+                      "ca",
+                      "cq"
+                    ],
+                    "type": "string"
+                  },
+                  {
+                    "$ref": "#/$defs/RuntimeDim"
+                  }
+                ]
               },
               "type": "object"
             },
@@ -2107,7 +2130,14 @@
           "anyOf": [
             {
               "additionalProperties": {
-                "$ref": "#/$defs/InputDim"
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "$ref": "#/$defs/InputDim"
+                  }
+                ]
               },
               "type": "object"
             },
@@ -2122,7 +2152,23 @@
           "anyOf": [
             {
               "additionalProperties": {
-                "$ref": "#/$defs/RuntimeDim"
+                "anyOf": [
+                  {
+                    "enum": [
+                      "ar",
+                      "mc",
+                      "rp",
+                      "ad",
+                      "fc",
+                      "ca",
+                      "cq"
+                    ],
+                    "type": "string"
+                  },
+                  {
+                    "$ref": "#/$defs/RuntimeDim"
+                  }
+                ]
               },
               "type": "object"
             },
@@ -2648,7 +2694,14 @@
           "anyOf": [
             {
               "additionalProperties": {
-                "$ref": "#/$defs/InputDim"
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "$ref": "#/$defs/InputDim"
+                  }
+                ]
               },
               "type": "object"
             },
@@ -2663,7 +2716,23 @@
           "anyOf": [
             {
               "additionalProperties": {
-                "$ref": "#/$defs/RuntimeDim"
+                "anyOf": [
+                  {
+                    "enum": [
+                      "ar",
+                      "mc",
+                      "rp",
+                      "ad",
+                      "fc",
+                      "ca",
+                      "cq"
+                    ],
+                    "type": "string"
+                  },
+                  {
+                    "$ref": "#/$defs/RuntimeDim"
+                  }
+                ]
               },
               "type": "object"
             },
