@@ -12,11 +12,11 @@ warnings.filterwarnings("ignore", message=".*modflow_devtools.spec.*experimental
 ```
 
 - [Overview](#overview)
-  - [Layout and consumers](#layout-and-consumers)
+  - [Layout](#layout)
   - [Loading and versioning](#loading-and-versioning)
 - [Components](#components)
-  - [Shared attributes](#shared-attributes)
   - [Component types](#component-types)
+  - [Shared attributes](#shared-attributes)
   - [Roles](#roles)
   - [Cross-component rules](#cross-component-rules)
 - [Input-file blocks and fields](#input-file-blocks-and-fields)
@@ -25,7 +25,7 @@ warnings.filterwarnings("ignore", message=".*modflow_devtools.spec.*experimental
   - [Option classification](#option-classification)
   - [Dimensions](#dimensions)
   - [Local primary and foreign keys](#local-primary-and-foreign-keys)
-  - [JSON Schema and block rendering](#json-schema-and-block-rendering)
+  - [JSON Schema](#json-schema)
 - [Runtime memory](#runtime-memory)
   - [Runtime dimensions](#runtime-dimensions)
   - [Memory variable attributes](#memory-variable-attributes)
@@ -36,7 +36,7 @@ warnings.filterwarnings("ignore", message=".*modflow_devtools.spec.*experimental
 
 A MODFLOW 6 simulation consists of interacting components: a root simulation, a temporal discretization (TDIS), hydrologic process models, model-to-model exchanges, numerical solutions, packages, and utility files. A single logical concept can have multiple input representations. For example, areal recharge can be written as a list-based package (`gwf-rch`) or a layer-array package (`gwf-rcha`), and a single entity's attributes can be split across files, as when `sim-nam` records an exchange's two endpoint models outside the exchange file.
 
-### Layout and consumers
+### Layout
 
 A specification directory contains one `<component>.toml` (or `.json`) file per component:
 
@@ -60,36 +60,15 @@ modflow_devtools/spec/
 └── schema.json        # Draft 2020-12 JSON Schema for component files
 ```
 
-Each downstream consumer reads the sections it needs from the same component files:
-
-- **MODFLOW 6 (`mf6ivar`, IDM)** reads component `dims`, `blocks`, and `observations` to generate Fortran IDM tables and input-guide templates.
-- **`modflowapi` and BMI/XMI clients** read `runtime_dims`, `memory`, and option classifications to determine whether a runtime variable is safe to write, when MF6 overwrites it, what logical quantity it represents, and whether an active layout option changes its interpretation.
-- **FloPy 4 and standalone validators** read component metadata (`dependent_variable`, `solution`, `discretizations`, `variant`, `roles`), option classifications, and input blocks for code generation, parsing, writing, xarray encoding separation, layout conversions (`RCH` / `RCHA`, `WEL` / `WELG`), and cross-component checks.
-
 ### Loading and versioning
 
-Load a specification directory directly with `Spec.load(path)`, or through `LocalSpecRegistry(path)` and `RemoteSpecRegistry(release_id)` (`registry.spec()`). Both registries read native specification directories directly and convert legacy `dfns` corpora on load.
+A specification directory contains native `.toml` or `.json` component files, or a legacy `dfns` directory converted on load.
 
-The specification has one Semantic Versioning `schema_version` (`CURRENT_SPEC_VERSION`), starting at `0.1.0` and promoting to `1.0.0` when stable. It is independent of the `modflow-devtools` package version. All component files in a loaded `Spec` must agree on `schema_version`.
+The specification has one Semantic Versioning `schema_version`, starting at `0.1.0` and promoting to `1.0.0` when stable. It is independent of the `modflow-devtools` package version. All component files in a specification must agree on `schema_version`.
 
 ## Components
 
-A component file defines a `"simulation"`, `"model"`, or `"package"`.
-
-### Shared attributes
-
-- `type`: `"simulation" | "model" | "package"`. Required.
-- `schema_version`: `string | null` (default `CURRENT_SPEC_VERSION`). Specification version.
-- `name`: `string`. Required. Hyphenated stem (e.g., `"sim-nam"`, `"gwf-chd"`).
-- `parent`: `null | "*" | string | [string]` (default `null`). Valid parent components: `null` for root only (`simulation`), `"*"` for any parent, or a selector string/list naming component types (`"simulation"`, `"model"`, `"package"`), subtypes (`"solution"`, `"exchange"`, `"stress"`, `"advanced"`, `"utility"`), or concrete component names (e.g., `"gwf-nam"`).
-- `ftype`: `string | null` (default `null`). File-type token in name files and file records (e.g., `"GWF6"`, `"DIS6"`, `"RCH6"`, `"GWF6-GWF6"`). Variants share their base component's token (`gwf-rch` and `gwf-rcha` both use `"RCH6"`). `null` only for `sim-nam`.
-- `developmode`: `bool` (default `false`). Marks unreleased components allowed only in develop-mode builds. If a model sets `developmode = true`, its exchanges and exclusive packages must also set it.
-- `dims`: `{string: InputDim} | null` (default `null`). Named parse-time dimensions resolvable from input fields. See [Dimensions](#dimensions).
-- `runtime_dims`: `{string: RuntimeDim} | null` (default `null`). Dimensions established only at runtime. See [Runtime dimensions](#runtime-dimensions).
-- `roles`: `{string: RoleImplementation} | null` (default `null`). Cross-component roles implemented by this component. See [Roles](#roles).
-- `blocks`: `{string: Block} | null` (default `null`). Input blocks in file order.
-- `observations`: `{string: ObservationField} | null` (default `null`). Observation types accepted in an attached `utl-obs` file, keyed by lower-case observation type name. Each entry is an untagged field describing the ID (and optional ID2) tokens following the observation type.
-- `memory`: `{string: MemoryVariable} | null` (default `null`). Memory-managed runtime variables keyed by lower-case variable name. See [Runtime memory](#runtime-memory).
+A component file defines a simulation, model, or package.
 
 ### Component types
 
@@ -105,7 +84,20 @@ A component file defines a `"simulation"`, `"model"`, or `"package"`.
     - `base`: `string`. Canonical list-based component sharing the same logical fields (e.g., `"gwf-rch"` for `gwf-rcha`).
     - `option`: `string`. Layout or mixed option selecting the alternate encoding (`"readasarrays"` or `"readarraygrid"`).
 
-Consumers query component relations on `Spec` via `spec.models`, `spec.variants`, `spec.option(component, option)`, `spec.base_component(component)`, `spec.variant_family(component)`, `spec.roles_for(component)`, and `spec.implementations_of(role)`.
+### Shared attributes
+
+- `type`: `"simulation" | "model" | "package"`. Required.
+- `schema_version`: `string | null` (default: current spec version). Specification version.
+- `name`: `string`. Required. Hyphenated stem (e.g., `"sim-nam"`, `"gwf-chd"`).
+- `parent`: `null | "*" | string | [string]` (default `null`). Valid parent components: `null` for root only (`simulation`), `"*"` for any parent, or a selector string/list naming component types (`"simulation"`, `"model"`, `"package"`), subtypes (`"solution"`, `"exchange"`, `"stress"`, `"advanced"`, `"utility"`), or concrete component names (e.g., `"gwf-nam"`).
+- `ftype`: `string | null` (default `null`). File-type token in name files and file records (e.g., `"GWF6"`, `"DIS6"`, `"RCH6"`, `"GWF6-GWF6"`). Variants share their base component's token (`gwf-rch` and `gwf-rcha` both use `"RCH6"`). `null` only for `sim-nam`.
+- `developmode`: `bool` (default `false`). Marks unreleased components allowed only in develop-mode builds. If a model sets `developmode = true`, its exchanges and exclusive packages must also set it.
+- `dims`: `{string: InputDim} | null` (default `null`). Named parse-time dimensions resolvable from input fields. See [Dimensions](#dimensions).
+- `runtime_dims`: `{string: RuntimeDim} | null` (default `null`). Dimensions established only at runtime. See [Runtime dimensions](#runtime-dimensions).
+- `roles`: `{string: RoleImplementation} | null` (default `null`). Cross-component roles implemented by this component. See [Roles](#roles).
+- `blocks`: `{string: Block} | null` (default `null`). Input blocks in file order.
+- `observations`: `{string: ObservationField} | null` (default `null`). Observation types accepted in an attached `utl-obs` file, keyed by lower-case observation type name. Each entry is an untagged field describing the ID (and optional ID2) tokens following the observation type.
+- `memory`: `{string: MemoryVariable} | null` (default `null`). Memory-managed runtime variables keyed by lower-case variable name. See [Runtime memory](#runtime-memory).
 
 ### Roles
 
@@ -149,7 +141,7 @@ A block represents a `BEGIN <name>` / `END <name>` section in an MF6 input file.
 
 - `name`: `string`. Required. Block delimiter name.
 - `fields`: `{string: InputField}` (default `{}`). Fields in definition order.
-- `header`: `BlockHeader | null` (default `null`). Present when a token attaches to the `BEGIN` line (e.g., `BEGIN PERIOD <iper>`), which means the block may repeat (`Block.repeats` is `true` iff `header` is not `null`).
+- `header`: `BlockHeader | null` (default `null`). Present when a token attaches to the `BEGIN` line (e.g., `BEGIN PERIOD <iper>`), which means the block may repeat.
 - `write_if_empty`: `bool` (default `false`). Whether a writer must emit an empty `BEGIN`/`END` block when all fields are absent (for example, `options` on components where MF6 expects the block).
 
 A block's optionality is derived: a block is optional if and only if all of its fields are optional.
@@ -304,7 +296,7 @@ Every top-level field in a component's `options` block carries its own option la
   - `directive`: controls output, diagnostics, or runtime I/O behavior without changing the physical solution (e.g., `print_input`, `save_flows`, `obs_filerecord`, `nogrb`).
   - `mixed`: changes both data encoding and numerical formulation (`head_based` in `gwf-csub`).
 
-`spec.option(component, option)` reads the label from the field. Options that many components share, such as `save_flows` and `print_input`, repeat their label in each component.
+Options that many components share, such as `save_flows` and `print_input`, repeat their label in each component.
 
 ```toml
 [blocks.options.fields.k22overk]
@@ -346,7 +338,7 @@ An inline array in a list item may size itself from a column of another list in 
 
 #### Bounds
 
-A shape element may be prefixed with `<`, `<=`, `>`, or `>=` (e.g., `"<=maxbound"`). Unprefixed shape expressions are exact. Evaluate shape expressions with `dim_value`, invert single-input expressions with `dim_input`, and split inequality prefixes with `split_bound` (exported from `modflow_devtools.spec`).
+A shape element may be prefixed with `<`, `<=`, `>`, or `>=` (e.g., `"<=maxbound"`). Unprefixed shape expressions are exact.
 
 ### Local primary and foreign keys
 
@@ -359,15 +351,13 @@ Input fields keep only **local** primary and foreign keys within a single compon
 
 References to other components are not encoded as field `fk`s; `[roles]` records role-based keys (`mover_provider`, `mover_receiver`, `bound`, `layer_array_bound`), and each consumer checks the references (see [Cross-component rules](#cross-component-rules)).
 
-### JSON Schema and block rendering
+### JSON Schema
 
-`modflow_devtools/spec/schema.json` provides the Draft 2020-12 JSON Schema for validating individual component files (`component_json_schema()`).
-
-`Block.render()` and `Component.render()` format `BEGIN`/`END` input templates identical to MODFLOW 6 user-guide templates, supporting `developmode=False` (default) and `developmode=True`.
+`modflow_devtools/spec/schema.json` provides the Draft 2020-12 JSON Schema for validating individual component files.
 
 ## Runtime memory
 
-A component's `[runtime_dims]` and `[memory]` tables specify variables exposed through the MODFLOW 6 Memory Manager and BMI. `Spec` provides helper queries for API consumers, including `spec.runtime_dims_for(component)`, `spec.all_dims_for(component)`, `spec.settable_variables(component)`, and `spec.encoded_variables(component)`.
+A component's `[runtime_dims]` and `[memory]` tables specify variables exposed through the MODFLOW 6 Memory Manager and BMI.
 
 ### Runtime dimensions
 
@@ -399,7 +389,7 @@ Each entry in `[memory.<name>]` is either a `MemoryScalar` (`type` in `"integer"
 
 ## Validation
 
-Loading a `Spec` checks each component by itself, including that every top-level `options` field has a `label` and that every role name is one of the four roles. `validate(spec)` and `check_strict(spec)` then verify consistency across scopes and components:
+Each component file is validated on its own, including that every top-level `options` field has a `label` and that every role name is one of the four roles. Cross-component validation checks consistency across scopes and components:
 
 - Every model's `solution` and `discretizations` exist in the spec.
 - Every package `variant` references an existing non-variant base component and a `layout` or `mixed` option accepted by the variant component.
