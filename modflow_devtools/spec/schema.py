@@ -526,8 +526,18 @@ def _leading_tags(field: InputField, *, every_line: bool = False) -> list[str]:
 
 class List(_DerivedTagged):
     type: Literal["list"] = PydanticField(default="list", frozen=True)
-    item: Record | Union
+    fields: dict[str, Scalar | Array | Record | Union] | None = None
+    arms: dict[str, Scalar | Array | Record] | None = None
     shape: list[str] = []
+
+    @property
+    def item(self) -> Record | Union:
+        """One row of the list: a record if the list has fields, a union if it has arms."""
+        if self.fields is not None and self.arms is None:
+            return Record(name=self.name, fields=self.fields)
+        if self.arms is not None and self.fields is None:
+            return Union(name=self.name, arms=self.arms)
+        raise ValueError(f"List {self.name!r}: requires exactly one of 'fields' or 'arms'")
 
     def _derive_tagged(self) -> bool:
         return self.item.tagged
@@ -535,17 +545,6 @@ class List(_DerivedTagged):
     @property
     def item_tags(self) -> list[str]:
         return _item_tags(self.item) or []
-
-    @model_serializer(mode="wrap")
-    def _serialize(self, handler: Any, info: SerializationInfo) -> dict[str, Any]:
-        data = handler(self)
-        if info.context and info.context.get("strip_names"):
-            data.pop("name", None)
-            if isinstance(data.get("item"), dict):
-                data["item"] = {"name": self.item.name, **data["item"]}
-        if "type" not in data:
-            data = {"type": "list", **data}
-        return data
 
     @model_validator(mode="after")
     def _check_shape_length(self) -> List:
@@ -621,13 +620,8 @@ def _render_rows(item: Record | Union) -> list[str]:
             key = next(iter(item.fields.values()))
             return [_render_array_body(array, f"<{key.name}>")]
         return [" ".join(_render_field(f, inline=True) for f in item.fields.values())]
-    if all(isinstance(arm, Record) for arm in item.arms.values()):
-        return [
-            f"[{' '.join(_render_field(f, inline=True) for f in arm.fields.values())}]"
-            for arm in item.arms.values()
-            if isinstance(arm, Record)
-        ]
-    return [f"<{item.name}>"]
+    arms = [arm.model_copy(update={"optional": False}) for arm in item.arms.values()]
+    return [f"[{_render_field(cast('InputField', arm), inline=True)}]" for arm in arms]
 
 
 def _render_field(field: InputField, *, inline: bool = False) -> str:
@@ -941,6 +935,20 @@ class Block(BaseModel):
     header: BlockHeader | None = None
     write_if_empty: bool = False
 
+    @classmethod
+    def __get_pydantic_json_schema__(cls, core_schema: Any, handler: Any) -> dict[str, Any]:
+        schema = handler.resolve_ref_schema(handler(core_schema))
+        fields = schema["properties"].pop("fields")
+        schema["required"].remove("fields")
+        schema["additionalProperties"] = fields["additionalProperties"]
+        return schema
+
+    @model_validator(mode="after")
+    def _check_reserved_names(self) -> Block:
+        if reserved := sorted(self.fields.keys() & type(self).model_fields.keys()):
+            raise ValueError(f"Block {self.name!r}: field names {reserved!r} are reserved")
+        return self
+
     @model_validator(mode="after")
     def _check_persistence_shape(self) -> Block:
         if self.header is None:
@@ -1005,7 +1013,8 @@ class Block(BaseModel):
             header_data = data["header"]
             if isinstance(header_data.get("field"), dict):
                 header_data["field"] = {"name": self.header.field.name, **header_data["field"]}
-        return data
+        fields = data.pop("fields", {})
+        return {**data, **fields}
 
     def dump(self, *, strip_names: bool = True, **kwargs: Any) -> dict[str, Any]:
         if strip_names:
@@ -1615,21 +1624,21 @@ def _validate_array_shapes(component: ComponentBase, spec: Spec) -> None:
 
 def _inject_field_names(fields: dict[str, Any]) -> None:
     for field_name, field in fields.items():
+        if not isinstance(field, dict):
+            continue
         field.setdefault("name", field_name)
         _inject_field_names(field.get("fields") or {})
         _inject_field_names(field.get("arms") or {})
-        item = field.get("item")
-        if isinstance(item, dict):
-            item.setdefault("name", field_name)
-            _inject_field_names(item.get("fields") or {})
-            _inject_field_names(item.get("arms") or {})
 
 
 def _inject_names(comp_data: dict[str, Any]) -> None:
+    """Fill in names given by table keys, and gather each block's fields under ``fields``."""
     _inject_field_names(comp_data.get("observations") or {})
+    attrs = Block.model_fields.keys() - {"fields"}
     for block_name, block in (comp_data.get("blocks") or {}).items():
         block.setdefault("name", block_name)
-        _inject_field_names(block.get("fields") or {})
+        block["fields"] = {k: block.pop(k) for k in list(block) if k not in attrs}
+        _inject_field_names(block["fields"])
         header = block.get("header")
         if isinstance(header, dict):
             header_field = header.get("field")

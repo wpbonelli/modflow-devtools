@@ -68,31 +68,31 @@ value = "maxbound"
 [runtime_dims.nbound]
 set_in = "rp"
 
-[blocks.options.fields.boundnames]
+[blocks.options.boundnames]
 type = "keyword"
 optional = true
 label = "logical"
 
-[blocks.options.fields.print_input]
+[blocks.options.print_input]
 type = "keyword"
 optional = true
 label = "directive"
 
-[blocks.options.fields.obs_filerecord]
+[blocks.options.obs_filerecord]
 type = "record"
 optional = true
 label = "directive"
 
-[blocks.options.fields.obs_filerecord.fields.obs6]
+[blocks.options.obs_filerecord.fields.obs6]
 type = "keyword"
 
-[blocks.options.fields.obs_filerecord.fields.obs6_filename]
+[blocks.options.obs_filerecord.fields.obs6_filename]
 type = "file"
 tagged = false
 direction = "in"
 component = "utl-obs"
 
-[blocks.dimensions.fields.maxbound]
+[blocks.dimensions.maxbound]
 type = "integer"
 
 [blocks.period.header]
@@ -105,23 +105,20 @@ type = "integer"
 tagged = false
 index = true
 
-[blocks.period.fields.stress_period_data]
+[blocks.period.stress_period_data]
 type = "list"
 shape = ["<=maxbound"]
 
-[blocks.period.fields.stress_period_data.item]
-type = "record"
-
-[blocks.period.fields.stress_period_data.item.fields.cellid]
+[blocks.period.stress_period_data.fields.cellid]
 type = "cellid"
 tagged = false
 
-[blocks.period.fields.stress_period_data.item.fields.head]
+[blocks.period.stress_period_data.fields.head]
 type = "double"
 tagged = false
 time_series = true
 
-[blocks.period.fields.stress_period_data.item.fields.boundname]
+[blocks.period.stress_period_data.fields.boundname]
 type = "string"
 optional = true
 when = "boundnames"
@@ -183,7 +180,7 @@ Reading the definition file from the top:
 - **Options.** A `keyword` field is a flag: present or absent. A `record` puts several fields on one line, here the keyword `OBS6` followed by a file path. Every option has a `label` saying what kind of option it is. See [Option classification](#option-classification).
 - **Tagged and untagged fields.** By default a field is written as its own name followed by its value, as with `MAXBOUND 2`. With `tagged = false` only the value is written, as with `head`.
 - **Period block.** The `header` gives the token after `BEGIN PERIOD`. With `persistence = "replace"`, each period block replaces the previous one's data, which otherwise stays in effect. See [Blocks](#blocks).
-- **List.** A `list` repeats its `item`, one per line. `shape = ["<=maxbound"]` allows up to `maxbound` lines. `boundname` is accepted only when the `boundnames` option is set. See [Fields](#fields).
+- **List.** A `list` repeats its `fields`, one row per line. `shape = ["<=maxbound"]` allows up to `maxbound` lines. `boundname` is accepted only when the `boundnames` option is set. See [Fields](#fields).
 - **Memory.** `nodelist` is an array in MODFLOW 6's memory holding the cell of each active boundary, set at the start of each stress period. See [Runtime memory](#runtime-memory).
 
 ## Definition file specification
@@ -194,12 +191,12 @@ In the attribute tables, an attribute whose default is `null` may be left out or
 
 ```toml
 # gwf-chd
-[blocks.period.fields.stress_period_data.item.fields]
+[blocks.period.stress_period_data.fields]
 cellid = { type = "cellid", tagged = false }
 head = { type = "double", tagged = false, time_series = true }
 ```
 
-means the same as giving `cellid` and `head` a table each. TOML does not allow adding to an inline table later, so a field whose own `fields`, `arms`, or `item` come under a separate header needs a header too.
+means the same as giving `cellid` and `head` a table each. TOML does not allow adding to an inline table later, so a field whose own `fields` or `arms` come under a separate header needs a header too.
 
 All components share these attributes:
 
@@ -295,9 +292,10 @@ A block represents a `BEGIN <name>` / `END <name>` section in an MF6 input file.
 | Attribute | Type | Default | Description |
 |---|---|---|---|
 | `name` | string | table key | Block name. |
-| `fields` | table | required | Fields in definition order. See [Fields](#fields). |
 | `header` | table | `null` | Describes the token after `BEGIN <name>`. A block with a header may repeat. |
 | `write_if_empty` | bool | `false` | Whether a writer must emit the block even when all its fields are absent. |
+
+Every other key in the block's table is a field, in definition order. See [Fields](#fields). A field cannot be called `name`, `header`, `write_if_empty`, or `fields`.
 
 A block's optionality is derived: a block is optional if and only if all of its fields are optional.
 
@@ -347,7 +345,7 @@ Within a block:
 - Tagged fields must be defined before untagged fields.
 - Tagged fields may appear in any order in an input file. Untagged fields must appear in definition order.
 - There may be at most one untagged list, and it must be the last field.
-- A tagged list, whose item begins with a keyword, may appear anywhere among the tagged fields.
+- A tagged list, whose rows begin with a keyword, may appear anywhere among the tagged fields.
 
 ### Fields
 
@@ -400,7 +398,7 @@ Set `tagged` only on `string`, `integer`, `double`, `cellid`, `file`, and `array
 - a `keyword` is always tagged
 - a `record` is tagged if its first field is tagged or [`dynamic`](#string)
 - a `union` is tagged if all of its arms are
-- a `list` is tagged if its item is
+- a `list` is tagged if a record or union with the same `fields` or `arms` would be
 
 ##### `when`
 
@@ -427,7 +425,7 @@ A flag, on when the keyword is present.
 
 ```toml
 # gwf-npf
-[blocks.options.fields]
+[blocks.options]
 k22overk = { type = "keyword", optional = true, label = "layout" }
 ```
 
@@ -448,7 +446,7 @@ K22OVERK
 
 ```toml
 # gwf-npf
-[blocks.options.fields.alternative_cell_averaging]
+[blocks.options.alternative_cell_averaging]
 type = "string"
 valid = ["logarithmic", "amt-lmk", "amt-hmk"]
 optional = true
@@ -472,7 +470,7 @@ ALTERNATIVE_CELL_AVERAGING AMT-LMK
 
 ```toml
 # gwf-lak
-[blocks.outlets.fields.outlets.item.fields]
+[blocks.outlets.outlets.fields]
 outletno = { type = "integer", tagged = false, index = true, pk = true }
 lakein = { type = "integer", tagged = false, index = true, fk = "packagedata.ifno" }
 lakeout = { type = "integer", tagged = false, index = true, fk = "packagedata.ifno", allow_zero = true }
@@ -492,7 +490,7 @@ These are the first three columns of a row. Here outlet 1 drains lake 2, and `0`
 
 ```toml
 # gwf-chd
-[blocks.period.fields.stress_period_data.item.fields]
+[blocks.period.stress_period_data.fields]
 head = { type = "double", tagged = false, time_series = true }
 ```
 
@@ -505,7 +503,7 @@ The value may be a number or a time series name. In these rows it follows a cell
 
 ##### `cellid`
 
-A grid cell, written as 1-based integers: layer, row, and column for DIS, layer and 2D cell number for DISV, or node number for DISU. The number of integers is the dimension `ncelldim`. Valid only as a column in a list item or in an observation field.
+A grid cell, written as 1-based integers: layer, row, and column for DIS, layer and 2D cell number for DISV, or node number for DISU. The number of integers is the dimension `ncelldim`. Valid only as a column in a list or in an observation field.
 
 | Attribute | Type | Default | Description |
 |---|---|---|---|
@@ -514,7 +512,7 @@ A grid cell, written as 1-based integers: layer, row, and column for DIS, layer 
 
 ```toml
 # exg-gwfgwf
-[blocks.exchangedata.fields.exchangedata.item.fields]
+[blocks.exchangedata.exchangedata.fields]
 cellidm1 = { type = "cellid", tagged = false, model = "model1" }
 cellidm2 = { type = "cellid", tagged = false, model = "model2" }
 ```
@@ -527,31 +525,28 @@ If both models use DIS grids, these two columns are written as six integers:
 
 ##### `file`
 
-Information defining a single entity can be split across multiple MODFLOW 6 input files. For example, a simulation namefile may specify that an exchange links two, where the exchange is otherwise specified by its own input file.
+A path to an input or output file. A keyword before it, such as `OBS6`, is a separate `keyword` field in the same record.
 
-In cases such as these, where some of a component's attributes are written in another component's input file, the [`file`](#file) field binds two component definitions. A `file` field is a path to an input or output file. A keyword before it, such as `OBS6`, is a separate `keyword` field in the same record.
+If the path leads to another component's input file, `component` says which component. In a package's options, for example, `component = "utl-obs"` means the file is an observation input file. An input file that no definition describes, such as a NetCDF file, has no `component`, nor does an output file.
+
+`component` and [`parent`](#parent) describe the same link from opposite ends. `component` says which field holds the path to the child's file, and `parent` says which components the child can attach to. A child must satisfy both: `component = "package"` in the GWF name file matches only packages whose `parent` admits `gwf-nam`.
 
 | Attribute | Type | Default | Description |
 |---|---|---|---|
 | `direction` | string | required | `"in"` or `"out"`. |
 | `direction_keyword` | bool | `true` | Whether `FILEIN` or `FILEOUT` precedes the path. |
-| `component` | string or list | `null` | The component the file belongs to. Takes the same selectors as [`parent`](#parent). |
-| `columns` | table | `null` | Neighboring columns that describe the file's component. See below. |
+| `component` | string or list | `null` | The component whose definition describes the file's contents. Input files only. Accepts the same values as [`parent`](#parent). |
+| `columns` | table | `null` | Neighboring columns that describe the file's component. Requires `component`. See below. |
 
-`columns` maps any of these keys to column names:
-
-- `ftype`: the column holding the file's `ftype`. Required if `component` matches components with different `ftype`s.
-- `model1`, `model2`: the columns naming an exchange's first and second models. These are the models that a [`cellid`](#cellid)'s `model` refers to.
-
-For example, an exchange's file type and two model names are written in the simulation name file, next to the path to the exchange file:
+Some of a component's attributes may be written next to the path instead of in the component's own file. `columns` says where. For example, an exchange's file type and two model names are written in the simulation name file:
 
 ```toml
 # sim-nam
-[blocks.exchanges.fields.exchanges.item.fields.exgtype]
+[blocks.exchanges.exchanges.fields.exgtype]
 type = "string"
 tagged = false
 
-[blocks.exchanges.fields.exchanges.item.fields.exgfile]
+[blocks.exchanges.exchanges.fields.exgfile]
 type = "file"
 tagged = false
 direction = "in"
@@ -559,16 +554,21 @@ direction_keyword = false
 component = "exchange"
 columns = { ftype = "exgtype", model1 = "exgmnamea", model2 = "exgmnameb" }
 
-[blocks.exchanges.fields.exchanges.item.fields.exgmnamea]
+[blocks.exchanges.exchanges.fields.exgmnamea]
 type = "string"
 tagged = false
 fk = "models.mname"
 
-[blocks.exchanges.fields.exchanges.item.fields.exgmnameb]
+[blocks.exchanges.exchanges.fields.exgmnameb]
 type = "string"
 tagged = false
 fk = "models.mname"
 ```
+
+`columns` maps any of these keys to column names:
+
+- `ftype`: the column holding the file's `ftype`. Required if `component` matches components with different `ftype`s.
+- `model1`, `model2`: the columns naming an exchange's first and second models. These are the models that a [`cellid`](#cellid)'s `model` refers to.
 
 ```text
 GWF6-GWF6 simulation.exg GWF_Model_1 GWF_Model_2
@@ -594,7 +594,7 @@ A tagged array with a shape is written as its name, then the values on the follo
 
 ```toml
 # gwf-dis
-[blocks.griddata.fields.botm]
+[blocks.griddata.botm]
 type = "array"
 dtype = "double"
 shape = ["ncol", "nrow", "nlay"]
@@ -612,7 +612,7 @@ An array without a shape, or inside a record, is written on one line:
 
 ```toml
 # gwf-chd
-[blocks.options.fields.auxiliary]
+[blocks.options.auxiliary]
 type = "array"
 dtype = "string"
 optional = true
@@ -635,12 +635,12 @@ Several fields on one line. The exception is a record whose `dynamic` keyword is
 
 ```toml
 # gwf-npf
-[blocks.options.fields.rewet_record]
+[blocks.options.rewet_record]
 type = "record"
 optional = true
 label = "logical"
 
-[blocks.options.fields.rewet_record.fields]
+[blocks.options.rewet_record.fields]
 rewet = { type = "keyword" }
 wetfct = { type = "double" }
 iwetit = { type = "integer" }
@@ -665,18 +665,18 @@ If every arm is tagged, the keyword identifies the arm. Otherwise, arms are trie
 
 ```toml
 # gwf-oc
-[blocks.period.fields.stress_period_data.item.arms.saverecord]
+[blocks.period.stress_period_data.arms.saverecord]
 type = "record"
 optional = true
 
-[blocks.period.fields.stress_period_data.item.arms.saverecord.fields]
+[blocks.period.stress_period_data.arms.saverecord.fields]
 save = { type = "keyword" }
 rtype = { type = "string", tagged = false, valid = ["HEAD", "BUDGET"] }
 
-[blocks.period.fields.stress_period_data.item.arms.saverecord.fields.ocsetting]
+[blocks.period.stress_period_data.arms.saverecord.fields.ocsetting]
 type = "union"
 
-[blocks.period.fields.stress_period_data.item.arms.saverecord.fields.ocsetting.arms]
+[blocks.period.stress_period_data.arms.saverecord.fields.ocsetting.arms]
 all = { type = "keyword" }
 first = { type = "keyword" }
 last = { type = "keyword" }
@@ -696,21 +696,19 @@ Many lines with the same structure.
 
 | Attribute | Type | Default | Description |
 |---|---|---|---|
-| `item` | record or union | required | One line of the list. |
+| `fields` | table | `null` | Columns of each row, as for a [`record`](#record). |
+| `arms` | table | `null` | Alternatives for each row, as for a [`union`](#union). |
 | `shape` | list of strings | `[]` | At most one dimension, giving the exact or maximum number of lines. See [Shapes](#shapes). Empty means any number. |
 
-A list cannot contain another list.
+A list has either `fields` or `arms`, not both. A list cannot contain another list.
 
 ```toml
 # gwf-disv
-[blocks.vertices.fields.vertices]
+[blocks.vertices.vertices]
 type = "list"
 shape = ["nvert"]
 
-[blocks.vertices.fields.vertices.item]
-type = "record"
-
-[blocks.vertices.fields.vertices.item.fields]
+[blocks.vertices.vertices.fields]
 iv = { type = "integer", tagged = false, index = true, pk = true }
 xv = { type = "double", tagged = false }
 yv = { type = "double", tagged = false }
@@ -796,8 +794,8 @@ Each element of a `shape` is one of:
 |---|---|---|
 | dimension | A dimension visible to the component | `"nlay"` |
 | dimension plus or minus an integer | An offset from a dimension | `"ncol + 1"` |
-| column | In a list item, an earlier column in the same row | `"ncvert"` |
-| `block.column(fk_field)` | In a list item, a column in another list's matching row | `"packagedata.ncon(ifno)"` |
+| column | In a list, an earlier column in the same row | `"ncvert"` |
+| `block.column(fk_field)` | In a list, a column in another list's matching row | `"packagedata.ncon(ifno)"` |
 
 The last form follows `fk_field` to the row it refers to and reads `column` there. See [Tables that refer to each other](#tables-that-refer-to-each-other). The other list must be in the same component.
 
@@ -826,7 +824,7 @@ For example, SFR diversions are numbered separately for each reach, so diversion
 
 ```toml
 # gwf-sfr
-[blocks.diversions.fields.diversions.item.fields]
+[blocks.diversions.diversions.fields]
 ifno = { type = "integer", tagged = false, index = true, fk = "packagedata.ifno" }
 idv = { type = "integer", tagged = false, index = true, pk = { scope = "ifno" } }
 iconr = { type = "integer", tagged = false, index = true, fk = "packagedata.ifno" }
@@ -975,7 +973,7 @@ A tagged scalar in the `options` block:
 
 ```toml
 # gwf-sfr
-[blocks.options.fields]
+[blocks.options]
 maximum_iterations = { type = "integer", optional = true, label = "logical" }
 ```
 
@@ -985,28 +983,25 @@ MAXIMUM_ITERATIONS 100
 
 ### Input file option
 
-A record holding a keyword and an untagged file. If the line may be repeated, make it the item of a list:
+A record holding a keyword and an untagged file. If the line may be repeated, make it a list:
 
 ```toml
 # gwf-chd
-[blocks.options.fields.obs_filerecord]
+[blocks.options.obs_filerecord]
 type = "record"
 optional = true
 label = "directive"
 
-[blocks.options.fields.obs_filerecord.fields]
+[blocks.options.obs_filerecord.fields]
 obs6 = { type = "keyword" }
 obs6_filename = { type = "file", tagged = false, direction = "in", component = "utl-obs" }
 
-[blocks.options.fields.ts_filerecord]
+[blocks.options.ts_filerecord]
 type = "list"
 optional = true
 label = "logical"
 
-[blocks.options.fields.ts_filerecord.item]
-type = "record"
-
-[blocks.options.fields.ts_filerecord.item.fields]
+[blocks.options.ts_filerecord.fields]
 ts6 = { type = "keyword" }
 ts6_filename = { type = "file", tagged = false, direction = "in", component = "utl-ts" }
 ```
@@ -1023,12 +1018,12 @@ The same, with `direction = "out"` and no `component`:
 
 ```toml
 # gwf-oc
-[blocks.options.fields.budget_filerecord]
+[blocks.options.budget_filerecord]
 type = "record"
 optional = true
 label = "directive"
 
-[blocks.options.fields.budget_filerecord.fields]
+[blocks.options.budget_filerecord.fields]
 budget = { type = "keyword" }
 budgetfile = { type = "file", tagged = false, direction = "out" }
 ```
@@ -1043,7 +1038,7 @@ A tagged array shaped by the grid. Packages other than the discretization usuall
 
 ```toml
 # gwf-npf
-[blocks.griddata.fields.k]
+[blocks.griddata.k]
 type = "array"
 dtype = "double"
 shape = ["nodes"]
@@ -1061,18 +1056,18 @@ END GRIDDATA
 
 ### Auxiliary and boundname columns
 
-Optional columns at the end of a list item. The number of auxiliary columns is the length of the `auxiliary` option, and `boundname` depends on the `boundnames` option:
+Optional columns at the end of a list row. The number of auxiliary columns is the length of the `auxiliary` option, and `boundname` depends on the `boundnames` option:
 
 ```toml
 # gwf-chd
 [dims]
 auxiliary = { value = "len(auxiliary)" }
 
-[blocks.options.fields]
+[blocks.options]
 auxiliary = { type = "array", dtype = "string", optional = true, label = "logical" }
 boundnames = { type = "keyword", optional = true, label = "logical" }
 
-[blocks.period.fields.stress_period_data.item.fields]
+[blocks.period.stress_period_data.fields]
 cellid = { type = "cellid", tagged = false }
 head = { type = "double", tagged = false, time_series = true }
 aux = { type = "array", dtype = "double", shape = ["auxiliary"], tagged = false, optional = true, time_series = true }
@@ -1096,21 +1091,18 @@ One list numbers its rows with a `pk`, and others refer to them with an `fk`. He
 
 ```toml
 # gwf-sfr
-[blocks.packagedata.fields.packagedata.item.fields]
+[blocks.packagedata.packagedata.fields]
 ifno = { type = "integer", tagged = false, index = true, pk = true }
 ncon = { type = "integer", tagged = false }
 
-[blocks.connectiondata.fields.connectiondata]
+[blocks.connectiondata.connectiondata]
 type = "list"
 shape = ["nreaches"]
 
-[blocks.connectiondata.fields.connectiondata.item]
-type = "record"
-
-[blocks.connectiondata.fields.connectiondata.item.fields]
+[blocks.connectiondata.connectiondata.fields]
 ifno = { type = "integer", tagged = false, index = true, fk = "packagedata.ifno" }
 
-[blocks.connectiondata.fields.connectiondata.item.fields.ic]
+[blocks.connectiondata.connectiondata.fields.ic]
 type = "array"
 dtype = "integer"
 shape = ["packagedata.ncon(ifno)"]
@@ -1133,7 +1125,7 @@ When the size is a column in the same row, name the column. DISV gives each cell
 
 ```toml
 # gwf-disv
-[blocks.cell2d.fields.cell2d.item.fields]
+[blocks.cell2d.cell2d.fields]
 icell2d = { type = "integer", tagged = false, index = true, pk = true }
 xc = { type = "double", tagged = false }
 yc = { type = "double", tagged = false }
@@ -1155,28 +1147,24 @@ In advanced packages, each line of the period block gives a row number, then one
 field = { name = "iper", type = "integer", tagged = false, index = true }
 persistence = "per_setting"
 
-[blocks.period.fields.stress_period_data]
+[blocks.period.stress_period_data]
 type = "list"
 
-[blocks.period.fields.stress_period_data.item]
-name = "perioddata"
-type = "record"
-
-[blocks.period.fields.stress_period_data.item.fields]
+[blocks.period.stress_period_data.fields]
 ifno = { type = "integer", tagged = false, index = true, fk = "packagedata.ifno" }
 
-[blocks.period.fields.stress_period_data.item.fields.sfrsetting]
+[blocks.period.stress_period_data.fields.sfrsetting]
 type = "union"
 
-[blocks.period.fields.stress_period_data.item.fields.sfrsetting.arms]
+[blocks.period.stress_period_data.fields.sfrsetting.arms]
 status = { type = "string" }
 inflow = { type = "double", time_series = true }
 rainfall = { type = "double", time_series = true }
 
-[blocks.period.fields.stress_period_data.item.fields.sfrsetting.arms.diversionrecord]
+[blocks.period.stress_period_data.fields.sfrsetting.arms.diversionrecord]
 type = "record"
 
-[blocks.period.fields.stress_period_data.item.fields.sfrsetting.arms.diversionrecord.fields]
+[blocks.period.stress_period_data.fields.sfrsetting.arms.diversionrecord.fields]
 diversion = { type = "keyword" }
 idv = { type = "integer", tagged = false, index = true, fk = { path = "diversions.idv", scope = "ifno" } }
 divflow = { type = "double", tagged = false, time_series = true }
@@ -1196,29 +1184,26 @@ The period block holds arrays, each replaced only when given again. Auxiliary ar
 
 ```toml
 # gwf-rcha
-[blocks.options.fields]
+[blocks.options]
 auxiliary = { type = "array", dtype = "string", optional = true, label = "logical" }
 
 [blocks.period.header]
 field = { name = "iper", type = "integer", tagged = false, index = true }
 persistence = "per_array"
 
-[blocks.period.fields.recharge]
+[blocks.period.recharge]
 type = "array"
 dtype = "double"
 shape = ["ncpl"]
 time_series = true
 netcdf = true
 
-[blocks.period.fields.aux]
+[blocks.period.aux]
 type = "list"
 shape = ["<=auxiliary"]
 optional = true
 
-[blocks.period.fields.aux.item]
-type = "record"
-
-[blocks.period.fields.aux.item.fields]
+[blocks.period.aux.fields]
 auxname = { type = "string", tagged = false, dynamic = true, fk = "options.auxiliary" }
 aux = { type = "array", dtype = "double", shape = ["ncpl"], tagged = false, time_series = true, netcdf = true }
 ```

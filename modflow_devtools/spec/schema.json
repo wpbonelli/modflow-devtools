@@ -211,64 +211,59 @@
       "type": "object"
     },
     "Block": {
-      "additionalProperties": false,
+      "additionalProperties": {
+        "discriminator": {
+          "mapping": {
+            "array": "#/$defs/Array",
+            "cellid": "#/$defs/CellID",
+            "double": "#/$defs/Double",
+            "file": "#/$defs/File",
+            "integer": "#/$defs/Integer",
+            "keyword": "#/$defs/Keyword",
+            "list": "#/$defs/List",
+            "record": "#/$defs/Record",
+            "string": "#/$defs/String",
+            "union": "#/$defs/Union"
+          },
+          "propertyName": "type"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/$defs/Keyword"
+          },
+          {
+            "$ref": "#/$defs/String"
+          },
+          {
+            "$ref": "#/$defs/Integer"
+          },
+          {
+            "$ref": "#/$defs/Double"
+          },
+          {
+            "$ref": "#/$defs/CellID"
+          },
+          {
+            "$ref": "#/$defs/File"
+          },
+          {
+            "$ref": "#/$defs/Array"
+          },
+          {
+            "$ref": "#/$defs/Record"
+          },
+          {
+            "$ref": "#/$defs/Union"
+          },
+          {
+            "$ref": "#/$defs/List"
+          }
+        ]
+      },
       "properties": {
         "name": {
           "title": "Name",
           "type": "string"
-        },
-        "fields": {
-          "additionalProperties": {
-            "discriminator": {
-              "mapping": {
-                "array": "#/$defs/Array",
-                "cellid": "#/$defs/CellID",
-                "double": "#/$defs/Double",
-                "file": "#/$defs/File",
-                "integer": "#/$defs/Integer",
-                "keyword": "#/$defs/Keyword",
-                "list": "#/$defs/List",
-                "record": "#/$defs/Record",
-                "string": "#/$defs/String",
-                "union": "#/$defs/Union"
-              },
-              "propertyName": "type"
-            },
-            "oneOf": [
-              {
-                "$ref": "#/$defs/Keyword"
-              },
-              {
-                "$ref": "#/$defs/String"
-              },
-              {
-                "$ref": "#/$defs/Integer"
-              },
-              {
-                "$ref": "#/$defs/Double"
-              },
-              {
-                "$ref": "#/$defs/CellID"
-              },
-              {
-                "$ref": "#/$defs/File"
-              },
-              {
-                "$ref": "#/$defs/Array"
-              },
-              {
-                "$ref": "#/$defs/Record"
-              },
-              {
-                "$ref": "#/$defs/Union"
-              },
-              {
-                "$ref": "#/$defs/List"
-              }
-            ]
-          },
-          "title": "Fields",
-          "type": "object"
         },
         "header": {
           "anyOf": [
@@ -288,8 +283,7 @@
         }
       },
       "required": [
-        "name",
-        "fields"
+        "name"
       ],
       "title": "Block",
       "type": "object"
@@ -1343,16 +1337,118 @@
           "title": "Type",
           "type": "string"
         },
-        "item": {
+        "fields": {
           "anyOf": [
             {
-              "$ref": "#/$defs/Record"
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "discriminator": {
+                      "mapping": {
+                        "cellid": "#/$defs/CellID",
+                        "double": "#/$defs/Double",
+                        "file": "#/$defs/File",
+                        "integer": "#/$defs/Integer",
+                        "keyword": "#/$defs/Keyword",
+                        "string": "#/$defs/String"
+                      },
+                      "propertyName": "type"
+                    },
+                    "oneOf": [
+                      {
+                        "$ref": "#/$defs/Keyword"
+                      },
+                      {
+                        "$ref": "#/$defs/String"
+                      },
+                      {
+                        "$ref": "#/$defs/Integer"
+                      },
+                      {
+                        "$ref": "#/$defs/Double"
+                      },
+                      {
+                        "$ref": "#/$defs/CellID"
+                      },
+                      {
+                        "$ref": "#/$defs/File"
+                      }
+                    ]
+                  },
+                  {
+                    "$ref": "#/$defs/Array"
+                  },
+                  {
+                    "$ref": "#/$defs/Record"
+                  },
+                  {
+                    "$ref": "#/$defs/Union"
+                  }
+                ]
+              },
+              "type": "object"
             },
             {
-              "$ref": "#/$defs/Union"
+              "type": "null"
             }
           ],
-          "title": "Item"
+          "default": null,
+          "title": "Fields"
+        },
+        "arms": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "discriminator": {
+                      "mapping": {
+                        "cellid": "#/$defs/CellID",
+                        "double": "#/$defs/Double",
+                        "file": "#/$defs/File",
+                        "integer": "#/$defs/Integer",
+                        "keyword": "#/$defs/Keyword",
+                        "string": "#/$defs/String"
+                      },
+                      "propertyName": "type"
+                    },
+                    "oneOf": [
+                      {
+                        "$ref": "#/$defs/Keyword"
+                      },
+                      {
+                        "$ref": "#/$defs/String"
+                      },
+                      {
+                        "$ref": "#/$defs/Integer"
+                      },
+                      {
+                        "$ref": "#/$defs/Double"
+                      },
+                      {
+                        "$ref": "#/$defs/CellID"
+                      },
+                      {
+                        "$ref": "#/$defs/File"
+                      }
+                    ]
+                  },
+                  {
+                    "$ref": "#/$defs/Array"
+                  },
+                  {
+                    "$ref": "#/$defs/Record"
+                  }
+                ]
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Arms"
         },
         "shape": {
           "default": [],
@@ -1364,8 +1460,7 @@
         }
       },
       "required": [
-        "name",
-        "item"
+        "name"
       ],
       "title": "List",
       "type": "object"

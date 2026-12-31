@@ -65,7 +65,14 @@ def test_render_invariance_across_full_corpus(legacy_dfns: Dfns, full_spec: Spec
     for name, legacy_comp in sorted(legacy_dfns.components.items()):
         new_comp = full_spec.components[name]
         for devmode in (False, True):
-            assert new_comp.render(developmode=devmode) == legacy_comp.render(developmode=devmode)
+            expected = legacy_comp.render(developmode=devmode)
+            if name == "prt-prp":
+                expected = expected.replace(
+                    "  <releasesetting>\n  <releasesetting>\n  ...",
+                    "  [ALL]\n  [FIRST]\n  [LAST]\n  [FREQUENCY <frequency>]\n"
+                    "  [STEPS <steps(<=nstp)>]\n  [FRACTION <fraction(<=nstp)>]",
+                )
+            assert new_comp.render(developmode=devmode) == expected
 
 
 def test_toml_roundtrip_full_corpus(full_spec: Spec, tmp_path: Path) -> None:
@@ -73,6 +80,39 @@ def test_toml_roundtrip_full_corpus(full_spec: Spec, tmp_path: Path) -> None:
     assert len(written) == len(full_spec.components)
     reloaded = Spec.load(tmp_path)
     assert reloaded == full_spec
+
+
+def test_block_fields_and_list_columns_are_not_nested(full_spec: Spec) -> None:
+    period = full_spec.components["gwf-chd"].dump(exclude_defaults=True)["blocks"]["period"]
+    assert list(period) == ["header", "stress_period_data"]
+    rows = period["stress_period_data"]
+    assert "item" not in rows
+    assert list(rows["fields"]) == ["cellid", "head", "aux", "boundname"]
+
+    period = full_spec.components["gwf-oc"].dump(exclude_defaults=True)["blocks"]["period"]
+    assert list(period["stress_period_data"]["arms"]) == ["saverecord", "printrecord"]
+
+
+@pytest.mark.parametrize("name", ["name", "fields", "header", "write_if_empty"])
+def test_block_rejects_reserved_field_names(name: str) -> None:
+    with pytest.raises(ValidationError, match="reserved"):
+        Block(name="options", fields={name: Keyword(name=name)})
+
+
+def test_list_requires_fields_or_arms() -> None:
+    columns = {"id": Integer(name="id", tagged=False)}
+    with pytest.raises(ValidationError, match="exactly one of 'fields' or 'arms'"):
+        List(name="rows")
+    with pytest.raises(ValidationError, match="exactly one of 'fields' or 'arms'"):
+        List(name="rows", fields=columns, arms=columns)
+
+
+def test_load_rejects_unknown_block_attribute(tmp_path: Path) -> None:
+    (tmp_path / "gwf-x.toml").write_text(
+        'name = "gwf-x"\ntype = "package"\n[blocks.dimensions]\nwrite_if_emtpy = true\n'
+    )
+    with pytest.raises(ValueError, match="write_if_emtpy"):
+        Spec.load(tmp_path)
 
 
 def test_schema_json_up_to_date() -> None:
@@ -176,15 +216,12 @@ def test_file_columns(full_spec: Spec) -> None:
 
 
 def _link_spec(file: File) -> dict:
-    item = Record(
-        name="packages",
-        fields={
-            "ftype": String(name="ftype", tagged=False),
-            "num": Integer(name="num", tagged=False),
-            file.name: file,
-        },
-    )
-    block = Block(name="packages", fields={"packages": List(name="packages", item=item)})
+    fields = {
+        "ftype": String(name="ftype", tagged=False),
+        "num": Integer(name="num", tagged=False),
+        file.name: file,
+    }
+    block = Block(name="packages", fields={"packages": List(name="packages", fields=fields)})
     return {
         "sim-nam": Simulation(name="sim-nam"),
         "gwf-nam": Model(
@@ -436,20 +473,17 @@ def test_rejects_invalid_columns_cellid_model_persistence_and_shapes() -> None:
                 fields={
                     "models": List(
                         name="models",
-                        item=Record(
-                            name="models",
-                            fields={
-                                "mtype": String(name="mtype", tagged=False),
-                                "mfname": File(
-                                    name="mfname",
-                                    direction="in",
-                                    tagged=False,
-                                    direction_keyword=False,
-                                    component="model",
-                                    columns={"ftype": "mtype", "model1": "missing_col"},
-                                ),
-                            },
-                        ),
+                        fields={
+                            "mtype": String(name="mtype", tagged=False),
+                            "mfname": File(
+                                name="mfname",
+                                direction="in",
+                                tagged=False,
+                                direction_keyword=False,
+                                component="model",
+                                columns={"ftype": "mtype", "model1": "missing_col"},
+                            ),
+                        },
                     )
                 },
             )
@@ -471,10 +505,7 @@ def test_rejects_invalid_columns_cellid_model_persistence_and_shapes() -> None:
                 fields={
                     "spd": List(
                         name="spd",
-                        item=Record(
-                            name="spd",
-                            fields={"cellid": CellID(name="cellid", tagged=False, model="model1")},
-                        ),
+                        fields={"cellid": CellID(name="cellid", tagged=False, model="model1")},
                     )
                 },
             )
@@ -493,10 +524,7 @@ def test_rejects_invalid_columns_cellid_model_persistence_and_shapes() -> None:
                 fields={
                     "data": List(
                         name="data",
-                        item=Record(
-                            name="data",
-                            fields={"cellidm1": CellID(name="cellidm1", tagged=False)},
-                        ),
+                        fields={"cellidm1": CellID(name="cellidm1", tagged=False)},
                     )
                 },
             )
@@ -526,10 +554,7 @@ def test_rejects_invalid_columns_cellid_model_persistence_and_shapes() -> None:
             fields={
                 "rows": List(
                     name="rows",
-                    item=Record(
-                        name="rows",
-                        fields={"val": String(name="val", tagged=False)},
-                    ),
+                    fields={"val": String(name="val", tagged=False)},
                 )
             },
             header=BlockHeader(
@@ -548,18 +573,15 @@ def test_rejects_invalid_columns_cellid_model_persistence_and_shapes() -> None:
                 fields={
                     "rows": List(
                         name="rows",
-                        item=Record(
-                            name="rows",
-                            fields={
-                                "id": Integer(name="id", tagged=False, pk=PrimaryKey()),
-                                "vals": Array(
-                                    name="vals",
-                                    tagged=False,
-                                    dtype="integer",
-                                    shape=["other-pkg.packagedata.ncon(id)"],
-                                ),
-                            },
-                        ),
+                        fields={
+                            "id": Integer(name="id", tagged=False, pk=PrimaryKey()),
+                            "vals": Array(
+                                name="vals",
+                                tagged=False,
+                                dtype="integer",
+                                shape=["other-pkg.packagedata.ncon(id)"],
+                            ),
+                        },
                     )
                 },
             ),

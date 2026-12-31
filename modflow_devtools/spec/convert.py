@@ -296,12 +296,12 @@ def _convert_field(
                 },
             )
         case "list":
+            item = _convert_field(f.item, component, block_name)
+            common["description"] = field.description or item.description
             return schema.List(
                 **common,  # type: ignore[arg-type]
-                item=cast(
-                    "schema.Record | schema.Union",
-                    _convert_field(f.item, component, block_name),
-                ),
+                fields=item.fields if isinstance(item, schema.Record) else None,
+                arms=item.arms if isinstance(item, schema.Union) else None,
                 shape=list(f.shape),
             )
         case _:
