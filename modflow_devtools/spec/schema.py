@@ -731,7 +731,7 @@ def _should_render(field: InputField, *, developmode: bool) -> bool:
 def _render_block(block: Block, indent: str = "  ", *, developmode: bool = False) -> str:
     begin = f"BEGIN {block.name.upper()}"
     if block.header is not None:
-        begin = f"{begin} {block.header.field.render(inline=True)}"
+        begin = f"{begin} {block.header.render(inline=True)}"
     lines = [begin]
     for field in block.fields.values():
         if not _should_render(field, developmode=developmode):
@@ -958,28 +958,6 @@ def _resolve_derived_dims(component: ComponentBase, known_dims: set[str]) -> lis
     return order
 
 
-class BlockHeader(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    field: InputField
-    persistence: PeriodPersistence = "none"
-    empty_clears: bool = False
-
-    @model_validator(mode="after")
-    def _check_persistence(self) -> BlockHeader:
-        if self.persistence != "none" and not isinstance(self.field, Integer):
-            raise ValueError(
-                f"BlockHeader: persistence={self.persistence!r} requires an Integer field; "
-                f"got {type(self.field).__name__}"
-            )
-        if self.persistence == "none" and self.empty_clears:
-            raise ValueError(
-                "BlockHeader: empty_clears=True requires carried-forward persistence "
-                "(persistence != 'none')"
-            )
-        return self
-
-
 def _leads_with_address(item: InputField) -> bool:
     if isinstance(item, Union):
         return all(_leads_with_address(arm) for arm in item.arms.values())
@@ -994,7 +972,9 @@ class Block(BaseModel):
 
     name: str
     fields: dict[str, InputField]
-    header: BlockHeader | None = None
+    header: InputField | None = None
+    persistence: PeriodPersistence = "none"
+    empty_clears: bool = False
     write_if_empty: bool = False
 
     @classmethod
@@ -1011,11 +991,31 @@ class Block(BaseModel):
             raise ValueError(f"Block {self.name!r}: field names {reserved!r} are reserved")
         return self
 
+    @field_validator("header")
+    @classmethod
+    def _untag_header(cls, v: Any) -> Any:
+        return v and _untag(v)
+
     @model_validator(mode="after")
-    def _check_persistence_shape(self) -> Block:
-        if self.header is None:
+    def _derive_empty_clears(self) -> Block:
+        if self.persistence == "per_array":
             return self
-        if self.header.persistence == "per_setting":
+        derived = self.persistence == "replace"
+        if "empty_clears" in self.model_fields_set and self.empty_clears != derived:
+            raise ValueError(
+                f"Block {self.name!r}: empty_clears can only be set with persistence='per_array', "
+                f"it is {derived} for persistence={self.persistence!r}"
+            )
+        self.empty_clears = derived
+        return self
+
+    @model_validator(mode="after")
+    def _check_persistence(self) -> Block:
+        if self.persistence != "none" and not isinstance(self.header, Integer):
+            raise ValueError(
+                f"Block {self.name!r}: persistence={self.persistence!r} requires an integer header"
+            )
+        if self.persistence == "per_setting":
             if not self.fields or not all(
                 not isinstance(f, List) or _leads_with_address(f.item) for f in self.fields.values()
             ):
@@ -1023,7 +1023,7 @@ class Block(BaseModel):
                     f"Block {self.name!r}: persistence='per_setting' requires non-list fields "
                     "or list fields whose rows lead with an index integer or cellid"
                 )
-        elif self.header.persistence == "per_array":
+        elif self.persistence == "per_array":
             if not any(isinstance(f, Array) for f in self.fields.values()):
                 raise ValueError(
                     f"Block {self.name!r}: persistence='per_array' requires at least one "
@@ -1068,13 +1068,15 @@ class Block(BaseModel):
         return self
 
     @model_serializer(mode="wrap")
-    def _serialize(self, handler: Any) -> dict[str, Any]:
+    def _serialize(self, handler: Any, info: SerializationInfo) -> dict[str, Any]:
         data = handler(self)
         data.pop("name", None)
-        if self.header is not None and isinstance(data.get("header"), dict):
-            header_data = data["header"]
-            if isinstance(header_data.get("field"), dict):
-                header_data["field"] = {"name": self.header.field.name, **header_data["field"]}
+        if self.header is not None and "header" in data:
+            data["header"] = {"name": self.header.name, **data["header"]}
+            if info.exclude_defaults:
+                _dump_untagged(self.header, data["header"])
+        if info.exclude_defaults and self.persistence != "per_array":
+            data.pop("empty_clears", None)
         fields = data.pop("fields", {})
         return {**data, **fields}
 
@@ -1103,7 +1105,7 @@ class Block(BaseModel):
         items: list[tuple[str, InputField]] = []
         _collect_fields(self.fields, items, recurse=recurse)
         if self.header is not None:
-            _collect_fields({self.header.field.name: self.header.field}, items, recurse=recurse)
+            _collect_fields({self.header.name: self.header}, items, recurse=recurse)
         return OMD(items)
 
 
@@ -1164,7 +1166,7 @@ class ComponentBase(BaseModel):
 
         for bname, block in (self.blocks or {}).items():
             if block.header is not None:
-                for f in iter_subfields(block.header.field):
+                for f in iter_subfields(block.header):
                     _reject_label(f, f"block {bname!r} header")
             for field in block.fields.values():
                 subfields = list(iter_subfields(field))
@@ -1243,7 +1245,7 @@ class ComponentBase(BaseModel):
     def get_block(self, field_name: str) -> Block | None:
         for block in (self.blocks or {}).values():
             if block.fields.get(field_name) is not None or (
-                block.header is not None and block.header.field.name == field_name
+                block.header is not None and block.header.name == field_name
             ):
                 return block
         return None
@@ -1711,10 +1713,8 @@ def _inject_names(comp_data: dict[str, Any]) -> None:
         _inject_field_names(block["fields"])
         header = block.get("header")
         if isinstance(header, dict):
-            header_field = header.get("field")
-            if isinstance(header_field, dict):
-                _inject_field_names(header_field.get("fields") or {})
-                _inject_field_names(header_field.get("arms") or {})
+            _inject_field_names(header.get("fields") or {})
+            _inject_field_names(header.get("arms") or {})
 
 
 def _field_option(component: ComponentBase, option_name: str) -> OptionLabel | None:

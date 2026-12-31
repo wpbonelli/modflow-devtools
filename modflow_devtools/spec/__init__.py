@@ -23,7 +23,6 @@ from modflow_devtools.spec.registry import (
 from modflow_devtools.spec.schema import (
     Array,
     Block,
-    BlockHeader,
     CellID,
     CellModel,
     Component,
@@ -77,7 +76,6 @@ __all__ = [
     "CURRENT_SPEC_VERSION",
     "Array",
     "Block",
-    "BlockHeader",
     "CellID",
     "CellModel",
     "Component",

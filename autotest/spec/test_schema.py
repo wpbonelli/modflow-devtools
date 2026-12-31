@@ -17,7 +17,6 @@ from modflow_devtools.dfns.schema import Dfns
 from modflow_devtools.spec import (
     Array,
     Block,
-    BlockHeader,
     CellID,
     File,
     ForeignKey,
@@ -88,7 +87,7 @@ def test_toml_roundtrip_full_corpus(full_spec: Spec, tmp_path: Path) -> None:
 
 def test_block_fields_and_list_columns_are_not_nested(full_spec: Spec) -> None:
     period = full_spec.components["gwf-chd"].dump(exclude_defaults=True)["blocks"]["period"]
-    assert list(period) == ["header", "stress_period_data"]
+    assert list(period) == ["header", "persistence", "stress_period_data"]
     rows = period["stress_period_data"]
     assert "item" not in rows
     assert list(rows["fields"]) == ["cellid", "head", "aux", "boundname"]
@@ -177,6 +176,18 @@ def test_toml_arrays_fit_on_one_line_when_short(full_spec: Spec) -> None:
         text = comp.dump_toml()
         assert tomli.loads(text) == tomli.loads(tomli_w.dumps(tomli.loads(text)))
         assert all(len(line) <= 100 for line in text.split("\n") if line.endswith('"]'))
+
+
+def test_header_is_a_field(full_spec: Spec) -> None:
+    def period(cname: str) -> dict:
+        return full_spec.components[cname].dump(exclude_defaults=True)["blocks"]["period"]
+
+    chd = period("gwf-chd")
+    assert list(chd) == ["header", "persistence", "stress_period_data"]
+    assert chd["header"]["name"] == "iper"
+    assert "tagged" not in chd["header"]
+    assert period("gwf-chdg")["empty_clears"] is True
+    assert "empty_clears" not in period("gwf-rcha")
 
 
 def test_schema_json_up_to_date() -> None:
@@ -344,36 +355,34 @@ def test_two_model_cellids_use_model1_and_model2(full_spec: Spec) -> None:
 
 
 def test_period_persistence_and_empty_clears(full_spec: Spec) -> None:
-    def header_of(cname: str, bname: str) -> BlockHeader:
+    def block_of(cname: str, bname: str) -> Block:
         comp = full_spec.components[cname]
         assert comp.blocks is not None
-        header = comp.blocks[bname].header
-        assert header is not None
-        return header
+        return comp.blocks[bname]
 
     for cname, bname in [
         ("sim-nam", "solutiongroup"),
         ("utl-obs", "continuous"),
         ("utl-tas", "time"),
     ]:
-        h = header_of(cname, bname)
-        assert (h.persistence, h.empty_clears) == ("none", False)
+        b = block_of(cname, bname)
+        assert (b.persistence, b.empty_clears) == ("none", False)
 
     for cname in ["gwf-chd", "gwf-wel", "gwf-mvr", "gwf-oc", "prt-prp"]:
-        h = header_of(cname, "period")
-        assert (h.persistence, h.empty_clears) == ("replace", True)
+        b = block_of(cname, "period")
+        assert (b.persistence, b.empty_clears) == ("replace", True)
 
     for cname in ["gwf-rcha", "gwf-evta", "utl-spca"]:
-        h = header_of(cname, "period")
-        assert (h.persistence, h.empty_clears) == ("per_array", False)
+        b = block_of(cname, "period")
+        assert (b.persistence, b.empty_clears) == ("per_array", False)
 
     for cname in ["gwf-chdg", "gwf-drng", "gwf-ghbg", "gwf-rivg", "gwf-welg"]:
-        h = header_of(cname, "period")
-        assert (h.persistence, h.empty_clears) == ("per_array", True)
+        b = block_of(cname, "period")
+        assert (b.persistence, b.empty_clears) == ("per_array", True)
 
     for cname in ["gwf-sfr", "gwf-lak", "gwf-maw", "gwf-uzf", "gwf-sto", "utl-spc", "utl-tvk"]:
-        h = header_of(cname, "period")
-        assert (h.persistence, h.empty_clears) == ("per_setting", False)
+        b = block_of(cname, "period")
+        assert (b.persistence, b.empty_clears) == ("per_setting", False)
 
 
 def test_preserves_developmode_and_local_bound_fks(full_spec: Spec) -> None:
@@ -534,12 +543,7 @@ def test_rejects_cross_component_fk_and_legacy_attrs() -> None:
     with pytest.raises(ValidationError):
         File.model_validate({"name": "fname", "direction": "in", "args": {"model": "mname"}})
     with pytest.raises(ValidationError):
-        BlockHeader.model_validate(
-            {
-                "field": {"name": "iper", "type": "integer", "tagged": False},
-                "fill_forward": True,
-            }
-        )
+        Block.model_validate({"name": "period", "fields": {}, "fill_forward": True})
 
 
 def test_rejects_invalid_columns_cellid_model_persistence_and_shapes() -> None:
@@ -616,20 +620,25 @@ def test_rejects_invalid_columns_cellid_model_persistence_and_shapes() -> None:
     with pytest.raises(ValidationError, match="exchange's cellid must specify"):
         Spec(components={"exg-gwfgwf": bad_exg})
 
-    with pytest.raises(ValidationError, match="empty_clears=True requires"):
-        BlockHeader(
-            field=Integer(name="iper", tagged=False, index=True),
-            persistence="none",
-            empty_clears=True,
-        )
+    iper = Integer(name="iper", index=True)
+    flag = {"flag": Keyword(name="flag")}
+    with pytest.raises(ValidationError, match="requires an integer header"):
+        Block(name="period", fields=flag, persistence="replace")
+    for persistence, empty_clears in [("none", True), ("per_setting", True), ("replace", False)]:
+        with pytest.raises(ValidationError, match="empty_clears can only be set"):
+            Block(
+                name="period",
+                fields=flag,
+                header=iper,
+                persistence=persistence,  # type: ignore[arg-type]
+                empty_clears=empty_clears,
+            )
     with pytest.raises(ValidationError, match="persistence='per_array' requires at least one"):
         Block(
             name="period",
             fields={"flag": Keyword(name="flag")},
-            header=BlockHeader(
-                field=Integer(name="iper", tagged=False, index=True),
-                persistence="per_array",
-            ),
+            header=iper,
+            persistence="per_array",
         )
     with pytest.raises(ValidationError, match="persistence='per_setting' requires"):
         Block(
@@ -640,10 +649,8 @@ def test_rejects_invalid_columns_cellid_model_persistence_and_shapes() -> None:
                     fields={"val": String(name="val", tagged=False)},
                 )
             },
-            header=BlockHeader(
-                field=Integer(name="iper", tagged=False, index=True),
-                persistence="per_setting",
-            ),
+            header=iper,
+            persistence="per_setting",
         )
 
     bad_shape_pkg = Package(

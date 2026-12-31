@@ -311,23 +311,23 @@ def _convert_header(
     block: legacy.Block,
     component: LegacyComponent,
     option_names: set[str],
-) -> schema.BlockHeader | None:
+) -> dict[str, Any]:
+    """Convert a block's header to the block attributes that describe it."""
     if block.header is None:
-        return None
-    header_field = _convert_field(block.header.field, component, block.name)
+        return {}
+    header = _convert_field(block.header.field, component, block.name)
     if not block.header.fill_forward:
-        return schema.BlockHeader(field=header_field, persistence="none", empty_clears=False)
+        return {"header": header}
     if block.header.update == "replace":
-        return schema.BlockHeader(field=header_field, persistence="replace", empty_clears=True)
+        return {"header": header, "persistence": "replace"}
     if block.header.update == "merge":
-        has_array = any(f.type == "array" for f in block.fields.values())
-        if has_array:
-            return schema.BlockHeader(
-                field=header_field,
-                persistence="per_array",
-                empty_clears="readarraygrid" in option_names,
-            )
-        return schema.BlockHeader(field=header_field, persistence="per_setting", empty_clears=False)
+        if any(f.type == "array" for f in block.fields.values()):
+            return {
+                "header": header,
+                "persistence": "per_array",
+                "empty_clears": "readarraygrid" in option_names,
+            }
+        return {"header": header, "persistence": "per_setting"}
     raise ValueError(
         f"{component.name}.{block.name}: fill_forward=True with unexpected update="
         f"{block.header.update!r}"
@@ -580,8 +580,8 @@ def convert_component(component: LegacyComponent) -> schema.Component:
             blocks[bname] = schema.Block(
                 name=block.name,
                 fields=converted_fields,
-                header=_convert_header(block, component, option_names),
                 write_if_empty=block.write_if_empty,
+                **_convert_header(block, component, option_names),
             )
 
     observations = (

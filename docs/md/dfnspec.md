@@ -94,14 +94,12 @@ component = "utl-obs"
 [blocks.dimensions.maxbound]
 type = "integer"
 
-[blocks.period.header]
+[blocks.period]
 persistence = "replace"
-empty_clears = true
 
-[blocks.period.header.field]
+[blocks.period.header]
 name = "iper"
 type = "integer"
-tagged = false
 index = true
 
 [blocks.period.stress_period_data]
@@ -288,22 +286,18 @@ A block represents a `BEGIN <name>` / `END <name>` section in an MF6 input file.
 | Attribute | Type | Default | Description |
 |---|---|---|---|
 | `name` | string | table key | Block name. |
-| `header` | table | `null` | Describes the token after `BEGIN <name>`. A block with a header may repeat. |
+| `header` | field | `null` | The token after `BEGIN <name>`. Must give its `name` explicitly. A block with a header may repeat. |
+| `persistence` | string | `"none"` | How values carry forward to later blocks. See [below](#persistence). |
+| `empty_clears` | bool | varies | Whether an empty block clears the values in effect. Set only with `persistence = "per_array"`, where the default is `false`. |
 | `write_if_empty` | bool | `false` | Whether a writer must emit the block even when all its fields are absent. |
 
-Every other key in the block's table is a field, in definition order. See [Fields](#fields). A field cannot be called `name`, `header`, `write_if_empty`, or `fields`.
+Every other key in the block's table is a field, in definition order. See [Fields](#fields). A field cannot have the name of a block attribute, or be called `fields`.
 
 A block's optionality is derived: a block is optional if and only if all of its fields are optional.
 
-#### `header`
+#### `persistence`
 
-| Attribute | Type | Default | Description |
-|---|---|---|---|
-| `field` | field | required | The token on the `BEGIN` line. Must give its `name` explicitly. |
-| `persistence` | string | `"none"` | How values carry forward to later blocks. |
-| `empty_clears` | bool | `false` | Whether an empty block clears the values in effect. |
-
-The values of `persistence` are:
+Any value but `"none"` requires an integer `header`.
 
 | Value | Meaning | `empty_clears` | Used by |
 |---|---|---|---|
@@ -314,13 +308,12 @@ The values of `persistence` are:
 
 ```toml
 # gwf-chd
-[blocks.period.header]
-field = { name = "iper", type = "integer", tagged = false, index = true }
+[blocks.period]
+header = { name = "iper", type = "integer", index = true }
 persistence = "replace"
-empty_clears = true
 ```
 
-With this header, the boundaries below are active in periods 1 to 4, and none are active from period 5 on:
+With this definition, the boundaries below are active in periods 1 to 4, and none are active from period 5 on:
 
 ```text
 BEGIN PERIOD 1
@@ -366,7 +359,7 @@ The first six are scalars. The rest are composites, built from other fields.
 
 | Attribute | Type | Default | Description |
 |---|---|---|---|
-| `name` | string | table key | Field name. Required in a block header's `field`. |
+| `name` | string | table key | Field name. Required in a block's `header`. |
 | `type` | string | required | One of the types above. |
 | `longname` | string | `null` | Descriptive name for NetCDF and documentation. |
 | `description` | string | `null` | Detailed description. |
@@ -391,6 +384,7 @@ The default depends on where the field is defined:
 | a block | `true` |
 | the `arms` of a union or list | `true` |
 | the `fields` of a record or list | `false` |
+| a block's `header` | `false` |
 | `[observations]`, at any level | `false` |
 
 For example:
@@ -1145,8 +1139,8 @@ In advanced packages, each line of the period block gives a row number, then one
 
 ```toml
 # gwf-sfr
-[blocks.period.header]
-field = { name = "iper", type = "integer", tagged = false, index = true }
+[blocks.period]
+header = { name = "iper", type = "integer", index = true }
 persistence = "per_setting"
 
 [blocks.period.stress_period_data]
@@ -1189,8 +1183,8 @@ The period block holds arrays, each replaced only when given again. Auxiliary ar
 [blocks.options]
 auxiliary = { type = "array", dtype = "string", optional = true, label = "logical" }
 
-[blocks.period.header]
-field = { name = "iper", type = "integer", tagged = false, index = true }
+[blocks.period]
+header = { name = "iper", type = "integer", index = true }
 persistence = "per_array"
 
 [blocks.period.recharge]
