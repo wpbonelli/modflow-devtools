@@ -73,7 +73,6 @@
           "type": "boolean"
         },
         "tagged": {
-          "default": true,
           "title": "Tagged",
           "type": "boolean"
         },
@@ -433,7 +432,6 @@
           "type": "boolean"
         },
         "tagged": {
-          "default": true,
           "title": "Tagged",
           "type": "boolean"
         },
@@ -582,7 +580,6 @@
           "type": "boolean"
         },
         "tagged": {
-          "default": true,
           "title": "Tagged",
           "type": "boolean"
         },
@@ -715,7 +712,6 @@
           "type": "boolean"
         },
         "tagged": {
-          "default": true,
           "title": "Tagged",
           "type": "boolean"
         },
@@ -967,7 +963,6 @@
           "type": "boolean"
         },
         "tagged": {
-          "default": true,
           "title": "Tagged",
           "type": "boolean"
         },
@@ -2887,7 +2882,6 @@
           "type": "boolean"
         },
         "tagged": {
-          "default": true,
           "title": "Tagged",
           "type": "boolean"
         },

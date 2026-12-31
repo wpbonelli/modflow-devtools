@@ -88,7 +88,6 @@ type = "keyword"
 
 [blocks.options.obs_filerecord.fields.obs6_filename]
 type = "file"
-tagged = false
 direction = "in"
 component = "utl-obs"
 
@@ -111,18 +110,15 @@ shape = ["<=maxbound"]
 
 [blocks.period.stress_period_data.fields.cellid]
 type = "cellid"
-tagged = false
 
 [blocks.period.stress_period_data.fields.head]
 type = "double"
-tagged = false
 time_series = true
 
 [blocks.period.stress_period_data.fields.boundname]
 type = "string"
 optional = true
 when = "boundnames"
-tagged = false
 
 [memory.nodelist]
 type = "array"
@@ -178,7 +174,7 @@ Reading the definition file from the top:
 - **Component attributes.** The file defines a package that attaches to a GWF model (`parent`), appears in the model name file as `CHD6` (`ftype`), and may appear there more than once (`multi`). See [Definition file specification](#definition-file-specification).
 - **Dimensions.** `maxbound` is read from the input file, so it can size input. `nbound`, the number of boundaries active in the current stress period, is known only at runtime, so it can size only memory variables. See [Dimensions](#dimensions) and [Runtime dimensions](#runtime-dimensions).
 - **Options.** A `keyword` field is a flag: present or absent. A `record` puts several fields on one line, here the keyword `OBS6` followed by a file path. Every option has a `label` saying what kind of option it is. See [Option classification](#option-classification).
-- **Tagged and untagged fields.** By default a field is written as its own name followed by its value, as with `MAXBOUND 2`. With `tagged = false` only the value is written, as with `head`.
+- **Tagged and untagged fields.** By default a field is written as its own name followed by its value, as with `MAXBOUND 2`. The columns of a list are untagged by default: only the value is written, as with `head`.
 - **Period block.** The `header` gives the token after `BEGIN PERIOD`. With `persistence = "replace"`, each period block replaces the previous one's data, which otherwise stays in effect. See [Blocks](#blocks).
 - **List.** A `list` repeats its `fields`, one row per line. `shape = ["<=maxbound"]` allows up to `maxbound` lines. `boundname` is accepted only when the `boundnames` option is set. See [Fields](#fields).
 - **Memory.** `nodelist` is an array in MODFLOW 6's memory holding the cell of each active boundary, set at the start of each stress period. See [Runtime memory](#runtime-memory).
@@ -192,8 +188,8 @@ In the attribute tables, an attribute whose default is `null` may be left out or
 ```toml
 # gwf-chd
 [blocks.period.stress_period_data.fields]
-cellid = { type = "cellid", tagged = false }
-head = { type = "double", tagged = false, time_series = true }
+cellid = { type = "cellid" }
+head = { type = "double", time_series = true }
 ```
 
 means the same as giving `cellid` and `head` a table each. TOML does not allow adding to an inline table later, so a field whose own `fields` or `arms` come under a separate header needs a header too.
@@ -374,7 +370,7 @@ The first six are scalars. The rest are composites, built from other fields.
 | `type` | string | required | One of the types above. |
 | `longname` | string | `null` | Descriptive name for NetCDF and documentation. |
 | `description` | string | `null` | Detailed description. |
-| `tagged` | bool | `true` | Whether the field begins with its own name in the input file. See [below](#tagged). |
+| `tagged` | bool | varies | Whether the field begins with its own name in the input file. See [below](#tagged). |
 | `optional` | bool | `false` | Whether the field may be omitted. |
 | `when` | string | `null` | Option that switches this field on. See [below](#when). |
 | `default` | any | `null` | Default value. |
@@ -386,12 +382,24 @@ The first six are scalars. The rest are composites, built from other fields.
 
 ##### `tagged`
 
-A tagged field is written as its name, then its value. An untagged field is written as its value alone, and is identified by its position. Fields that make up the columns of a list are usually untagged.
+A tagged field is written as its name, then its value. An untagged field is written as its value alone, and is identified by its position.
+
+The default depends on where the field is defined:
+
+| Defined in | Default |
+|---|---|
+| a block | `true` |
+| the `arms` of a union or list | `true` |
+| the `fields` of a record or list | `false` |
+| `[observations]`, at any level | `false` |
+
+For example:
 
 | Definition | Input |
 |---|---|
-| `maxbound = { type = "integer" }` | `MAXBOUND 2` |
-| `head = { type = "double", tagged = false }` | `10.0` |
+| `maxbound`, in a block: `{ type = "integer" }` | `MAXBOUND 2` |
+| `head`, in a list's `fields`: `{ type = "double" }` | `10.0` |
+| `wetfct`, in a record's `fields`: `{ type = "double", tagged = true }` | `WETFCT 1.0` |
 
 Set `tagged` only on `string`, `integer`, `double`, `cellid`, `file`, and `array` fields. For other types it is derived:
 
@@ -442,7 +450,7 @@ K22OVERK
 | `time_series` | bool | `false` | Accepts the name of a `utl-ts` time series. |
 | `pk` | bool or table | `null` | Marks a [primary key](#local-primary-and-foreign-keys). |
 | `fk` | string or table | `null` | Refers to a [primary key](#local-primary-and-foreign-keys). |
-| `dynamic` | bool | `false` | Marks a keyword whose permitted values come from elsewhere in the input. Allowed only on the first field of a record, with `tagged = false` and an `fk` naming the source of the values. See [Array-based period data](#array-based-period-data). |
+| `dynamic` | bool | `false` | Marks a keyword whose permitted values come from elsewhere in the input. Allowed only on an untagged first field of a record, with an `fk` naming the source of the values. See [Array-based period data](#array-based-period-data). |
 
 ```toml
 # gwf-npf
@@ -471,9 +479,9 @@ ALTERNATIVE_CELL_AVERAGING AMT-LMK
 ```toml
 # gwf-lak
 [blocks.outlets.outlets.fields]
-outletno = { type = "integer", tagged = false, index = true, pk = true }
-lakein = { type = "integer", tagged = false, index = true, fk = "packagedata.ifno" }
-lakeout = { type = "integer", tagged = false, index = true, fk = "packagedata.ifno", allow_zero = true }
+outletno = { type = "integer", index = true, pk = true }
+lakein = { type = "integer", index = true, fk = "packagedata.ifno" }
+lakeout = { type = "integer", index = true, fk = "packagedata.ifno", allow_zero = true }
 ```
 
 These are the first three columns of a row. Here outlet 1 drains lake 2, and `0` means the water leaves the model:
@@ -491,7 +499,7 @@ These are the first three columns of a row. Here outlet 1 drains lake 2, and `0`
 ```toml
 # gwf-chd
 [blocks.period.stress_period_data.fields]
-head = { type = "double", tagged = false, time_series = true }
+head = { type = "double", time_series = true }
 ```
 
 The value may be a number or a time series name. In these rows it follows a cell ID:
@@ -513,8 +521,8 @@ A grid cell, written as 1-based integers: layer, row, and column for DIS, layer 
 ```toml
 # exg-gwfgwf
 [blocks.exchangedata.exchangedata.fields]
-cellidm1 = { type = "cellid", tagged = false, model = "model1" }
-cellidm2 = { type = "cellid", tagged = false, model = "model2" }
+cellidm1 = { type = "cellid", model = "model1" }
+cellidm2 = { type = "cellid", model = "model2" }
 ```
 
 If both models use DIS grids, these two columns are written as six integers:
@@ -543,22 +551,18 @@ Some of a component's attributes may be written next to the path instead of in t
 # sim-nam
 [blocks.exchanges.exchanges.fields.exgtype]
 type = "string"
-tagged = false
 
 [blocks.exchanges.exchanges.fields.exgfile]
 type = "file"
-tagged = false
 component = "exchange"
 columns = { ftype = "exgtype", model1 = "exgmnamea", model2 = "exgmnameb" }
 
 [blocks.exchanges.exchanges.fields.exgmnamea]
 type = "string"
-tagged = false
 fk = "models.mname"
 
 [blocks.exchanges.exchanges.fields.exgmnameb]
 type = "string"
-tagged = false
 fk = "models.mname"
 ```
 
@@ -639,9 +643,9 @@ label = "logical"
 
 [blocks.options.rewet_record.fields]
 rewet = { type = "keyword" }
-wetfct = { type = "double" }
-iwetit = { type = "integer" }
-ihdwet = { type = "integer" }
+wetfct = { type = "double", tagged = true }
+iwetit = { type = "integer", tagged = true }
+ihdwet = { type = "integer", tagged = true }
 ```
 
 ```text
@@ -668,7 +672,7 @@ optional = true
 
 [blocks.period.stress_period_data.arms.saverecord.fields]
 save = { type = "keyword" }
-rtype = { type = "string", tagged = false, valid = ["HEAD", "BUDGET"] }
+rtype = { type = "string", valid = ["HEAD", "BUDGET"] }
 
 [blocks.period.stress_period_data.arms.saverecord.fields.ocsetting]
 type = "union"
@@ -706,9 +710,9 @@ type = "list"
 shape = ["nvert"]
 
 [blocks.vertices.vertices.fields]
-iv = { type = "integer", tagged = false, index = true, pk = true }
-xv = { type = "double", tagged = false }
-yv = { type = "double", tagged = false }
+iv = { type = "integer", index = true, pk = true }
+xv = { type = "double" }
+yv = { type = "double" }
 ```
 
 ```text
@@ -822,10 +826,10 @@ For example, SFR diversions are numbered separately for each reach, so diversion
 ```toml
 # gwf-sfr
 [blocks.diversions.diversions.fields]
-ifno = { type = "integer", tagged = false, index = true, fk = "packagedata.ifno" }
-idv = { type = "integer", tagged = false, index = true, pk = { scope = "ifno" } }
-iconr = { type = "integer", tagged = false, index = true, fk = "packagedata.ifno" }
-cprior = { type = "string", tagged = false }
+ifno = { type = "integer", index = true, fk = "packagedata.ifno" }
+idv = { type = "integer", index = true, pk = { scope = "ifno" } }
+iconr = { type = "integer", index = true, fk = "packagedata.ifno" }
+cprior = { type = "string" }
 ```
 
 ```text
@@ -845,12 +849,10 @@ type = "union"
 
 [observations.chd.arms.cellid]
 type = "cellid"
-tagged = false
 
 [observations.chd.arms.boundname]
 type = "string"
 when = "boundnames"
-tagged = false
 ```
 
 ### Roles
@@ -991,7 +993,7 @@ label = "directive"
 
 [blocks.options.obs_filerecord.fields]
 obs6 = { type = "keyword" }
-obs6_filename = { type = "file", tagged = false, direction = "in", component = "utl-obs" }
+obs6_filename = { type = "file", direction = "in", component = "utl-obs" }
 
 [blocks.options.ts_filerecord]
 type = "list"
@@ -1000,7 +1002,7 @@ label = "logical"
 
 [blocks.options.ts_filerecord.fields]
 ts6 = { type = "keyword" }
-ts6_filename = { type = "file", tagged = false, direction = "in", component = "utl-ts" }
+ts6_filename = { type = "file", direction = "in", component = "utl-ts" }
 ```
 
 ```text
@@ -1022,7 +1024,7 @@ label = "directive"
 
 [blocks.options.budget_filerecord.fields]
 budget = { type = "keyword" }
-budgetfile = { type = "file", tagged = false, direction = "out" }
+budgetfile = { type = "file", direction = "out" }
 ```
 
 ```text
@@ -1065,10 +1067,10 @@ auxiliary = { type = "array", dtype = "string", optional = true, label = "logica
 boundnames = { type = "keyword", optional = true, label = "logical" }
 
 [blocks.period.stress_period_data.fields]
-cellid = { type = "cellid", tagged = false }
-head = { type = "double", tagged = false, time_series = true }
-aux = { type = "array", dtype = "double", shape = ["auxiliary"], tagged = false, optional = true, time_series = true }
-boundname = { type = "string", tagged = false, optional = true, when = "boundnames" }
+cellid = { type = "cellid" }
+head = { type = "double", time_series = true }
+aux = { type = "array", dtype = "double", shape = ["auxiliary"], optional = true, time_series = true }
+boundname = { type = "string", optional = true, when = "boundnames" }
 ```
 
 ```text
@@ -1089,21 +1091,20 @@ One list numbers its rows with a `pk`, and others refer to them with an `fk`. He
 ```toml
 # gwf-sfr
 [blocks.packagedata.packagedata.fields]
-ifno = { type = "integer", tagged = false, index = true, pk = true }
-ncon = { type = "integer", tagged = false }
+ifno = { type = "integer", index = true, pk = true }
+ncon = { type = "integer" }
 
 [blocks.connectiondata.connectiondata]
 type = "list"
 shape = ["nreaches"]
 
 [blocks.connectiondata.connectiondata.fields]
-ifno = { type = "integer", tagged = false, index = true, fk = "packagedata.ifno" }
+ifno = { type = "integer", index = true, fk = "packagedata.ifno" }
 
 [blocks.connectiondata.connectiondata.fields.ic]
 type = "array"
 dtype = "integer"
 shape = ["packagedata.ncon(ifno)"]
-tagged = false
 optional = true
 index = "signed"
 fk = "packagedata.ifno"
@@ -1123,11 +1124,11 @@ When the size is a column in the same row, name the column. DISV gives each cell
 ```toml
 # gwf-disv
 [blocks.cell2d.cell2d.fields]
-icell2d = { type = "integer", tagged = false, index = true, pk = true }
-xc = { type = "double", tagged = false }
-yc = { type = "double", tagged = false }
-ncvert = { type = "integer", tagged = false }
-icvert = { type = "array", dtype = "integer", shape = ["ncvert"], tagged = false, index = true }
+icell2d = { type = "integer", index = true, pk = true }
+xc = { type = "double" }
+yc = { type = "double" }
+ncvert = { type = "integer" }
+icvert = { type = "array", dtype = "integer", shape = ["ncvert"], index = true }
 ```
 
 ```text
@@ -1148,7 +1149,7 @@ persistence = "per_setting"
 type = "list"
 
 [blocks.period.stress_period_data.fields]
-ifno = { type = "integer", tagged = false, index = true, fk = "packagedata.ifno" }
+ifno = { type = "integer", index = true, fk = "packagedata.ifno" }
 
 [blocks.period.stress_period_data.fields.sfrsetting]
 type = "union"
@@ -1163,8 +1164,8 @@ type = "record"
 
 [blocks.period.stress_period_data.fields.sfrsetting.arms.diversionrecord.fields]
 diversion = { type = "keyword" }
-idv = { type = "integer", tagged = false, index = true, fk = { path = "diversions.idv", scope = "ifno" } }
-divflow = { type = "double", tagged = false, time_series = true }
+idv = { type = "integer", index = true, fk = { path = "diversions.idv", scope = "ifno" } }
+divflow = { type = "double", time_series = true }
 ```
 
 ```text
@@ -1201,8 +1202,8 @@ shape = ["<=auxiliary"]
 optional = true
 
 [blocks.period.aux.fields]
-auxname = { type = "string", tagged = false, dynamic = true, fk = "options.auxiliary" }
-aux = { type = "array", dtype = "double", shape = ["ncpl"], tagged = false, time_series = true, netcdf = true }
+auxname = { type = "string", dynamic = true, fk = "options.auxiliary" }
+aux = { type = "array", dtype = "double", shape = ["ncpl"], time_series = true, netcdf = true }
 ```
 
 ```text

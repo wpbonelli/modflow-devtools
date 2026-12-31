@@ -16,12 +16,15 @@ import tomli
 import tomli_w
 from boltons.dictutils import OMD
 from pydantic import (
+    AfterValidator,
     BaseModel,
     BeforeValidator,
     ConfigDict,
     PlainSerializer,
     SerializationInfo,
+    SerializerFunctionWrapHandler,
     TypeAdapter,
+    WrapSerializer,
     computed_field,
     field_validator,
     model_serializer,
@@ -124,6 +127,10 @@ class Variant(BaseModel):
     option: str
 
 
+def _drop_default(schema: dict[str, Any]) -> None:
+    del schema["default"]
+
+
 class InputFieldBase(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -135,7 +142,7 @@ class InputFieldBase(BaseModel):
     default: Any | None = None
     developmode: bool = False
     netcdf: bool = False
-    tagged: bool = True
+    tagged: bool = PydanticField(default=True, json_schema_extra=_drop_default)
     removed: str | None = None
     deprecated: str | None = None
     label: OptionLabel | None = None
@@ -334,6 +341,8 @@ class String(InputFieldBase):
     def _check_dynamic(self) -> String:
         if not self.dynamic:
             return self
+        if "tagged" not in self.model_fields_set:
+            self.tagged = False
         if self.tagged:
             raise ValueError(
                 f"String {self.name!r}: dynamic requires tagged=False (its value is the keyword)"
@@ -456,9 +465,50 @@ class Array(InputFieldBase):
         return self
 
 
+def _untag(field: Any, *, recurse: bool = False) -> Any:
+    """Make a field untagged unless it says otherwise, and its subfields too if ``recurse``."""
+    if recurse and isinstance(field, (Record, Union)):
+        key = "fields" if isinstance(field, Record) else "arms"
+        children = {k: _untag(v, recurse=True) for k, v in field.children.items()}
+        return field.model_copy(update={key: children})
+    if isinstance(field, _DerivedTagged) or "tagged" in field.model_fields_set:
+        return field
+    return field.model_copy(update={"tagged": False})
+
+
+def _dump_untagged(field: Any, data: dict[str, Any], *, recurse: bool = False) -> None:
+    """State ``tagged`` in a dumped field only where it differs from the untagged default."""
+    if recurse and isinstance(field, (Record, Union)):
+        children = data["fields" if isinstance(field, Record) else "arms"]
+        for name, child in field.children.items():
+            _dump_untagged(child, children[name], recurse=True)
+    if not isinstance(field, _DerivedTagged):
+        data.pop("tagged", None)
+        if field.tagged:
+            data["tagged"] = True
+
+
+def _dump_columns(
+    fields: dict[str, Any], handler: SerializerFunctionWrapHandler, info: SerializationInfo
+) -> dict[str, Any]:
+    data = handler(fields)
+    if info.exclude_defaults:
+        for name, field in fields.items():
+            _dump_untagged(field, data[name])
+    return data
+
+
+Columns = Annotated[
+    dict[str, "Scalar | Array | Record | Union"],
+    AfterValidator(lambda fields: {k: _untag(v) for k, v in fields.items()}),
+    WrapSerializer(_dump_columns),
+]
+"""Fields written on one line, untagged by default."""
+
+
 class Record(_DerivedTagged):
     type: Literal["record"] = PydanticField(default="record", frozen=True)
-    fields: dict[str, Scalar | Array | Record | Union] = PydanticField(default_factory=dict)
+    fields: Columns = PydanticField(default_factory=dict)
 
     def _derive_tagged(self) -> bool:
         return _item_tags(self) is not None
@@ -529,7 +579,7 @@ def _leading_tags(field: InputField, *, every_line: bool = False) -> list[str]:
 
 class List(_DerivedTagged):
     type: Literal["list"] = PydanticField(default="list", frozen=True)
-    fields: dict[str, Scalar | Array | Record | Union] | None = None
+    fields: Columns | None = None
     arms: dict[str, Scalar | Array | Record] | None = None
     shape: list[str] = []
 
@@ -1089,6 +1139,11 @@ class ComponentBase(BaseModel):
                 raise ValueError(f"Memory variable name {var_name!r} must be an identifier")
         return v
 
+    @field_validator("observations")
+    @classmethod
+    def _untag_observations(cls, v: dict[str, Any] | None) -> dict[str, Any] | None:
+        return v and {k: _untag(f, recurse=True) for k, f in v.items()}
+
     @model_validator(mode="after")
     def _check_option_labels(self) -> ComponentBase:
         def _reject_label(field: InputField, location: str) -> None:
@@ -1118,8 +1173,11 @@ class ComponentBase(BaseModel):
         return self
 
     @model_serializer(mode="wrap")
-    def _serialize(self, handler: Any) -> dict[str, Any]:
+    def _serialize(self, handler: Any, info: SerializationInfo) -> dict[str, Any]:
         data = handler(self)
+        if info.exclude_defaults:
+            for name, field in (self.observations or {}).items():
+                _dump_untagged(field, data["observations"][name], recurse=True)
         if "type" not in data:
             data = {"type": getattr(self, "type"), **data}
         return data
