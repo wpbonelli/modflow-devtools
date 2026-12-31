@@ -13,7 +13,6 @@ from pathlib import Path
 from typing import Annotated, Any, Literal, cast
 
 import tomli
-import tomli_w
 from boltons.dictutils import OMD
 from pydantic import (
     AfterValidator,
@@ -36,7 +35,7 @@ from pydantic import (
 from pydantic.json_schema import SkipJsonSchema
 
 from modflow_devtools.dims import _LOCAL_LOOKUP_RE, split_bound
-from modflow_devtools.spec._common import CURRENT_SPEC_VERSION, to_toml_safe
+from modflow_devtools.spec._common import CURRENT_SPEC_VERSION, dump_toml
 from modflow_devtools.spec.memory import DimScope, MemoryVariable, RuntimeDim, RuntimeDimT
 
 _IDENT_RE = re.compile(r"^[A-Za-z_]\w*$")
@@ -1230,7 +1229,7 @@ class ComponentBase(BaseModel):
             elif key in raw:
                 ordered[key] = raw.pop(key)
         ordered.update(raw)
-        return tomli_w.dumps(to_toml_safe(ordered))
+        return dump_toml(ordered)
 
     def get_fields(self, recurse: bool = False) -> OMD:
         items: list[tuple[str, InputField]] = []
