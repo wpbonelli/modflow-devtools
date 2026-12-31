@@ -267,78 +267,60 @@
         "header": {
           "anyOf": [
             {
-              "$ref": "#/$defs/BlockHeader"
+              "discriminator": {
+                "mapping": {
+                  "array": "#/$defs/Array",
+                  "cellid": "#/$defs/CellID",
+                  "double": "#/$defs/Double",
+                  "file": "#/$defs/File",
+                  "integer": "#/$defs/Integer",
+                  "keyword": "#/$defs/Keyword",
+                  "list": "#/$defs/List",
+                  "record": "#/$defs/Record",
+                  "string": "#/$defs/String",
+                  "union": "#/$defs/Union"
+                },
+                "propertyName": "type"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/Keyword"
+                },
+                {
+                  "$ref": "#/$defs/String"
+                },
+                {
+                  "$ref": "#/$defs/Integer"
+                },
+                {
+                  "$ref": "#/$defs/Double"
+                },
+                {
+                  "$ref": "#/$defs/CellID"
+                },
+                {
+                  "$ref": "#/$defs/File"
+                },
+                {
+                  "$ref": "#/$defs/Array"
+                },
+                {
+                  "$ref": "#/$defs/Record"
+                },
+                {
+                  "$ref": "#/$defs/Union"
+                },
+                {
+                  "$ref": "#/$defs/List"
+                }
+              ]
             },
             {
               "type": "null"
             }
           ],
-          "default": null
-        },
-        "write_if_empty": {
-          "default": false,
-          "title": "Write If Empty",
-          "type": "boolean"
-        }
-      },
-      "required": [
-        "name"
-      ],
-      "title": "Block",
-      "type": "object"
-    },
-    "BlockHeader": {
-      "additionalProperties": false,
-      "properties": {
-        "field": {
-          "discriminator": {
-            "mapping": {
-              "array": "#/$defs/Array",
-              "cellid": "#/$defs/CellID",
-              "double": "#/$defs/Double",
-              "file": "#/$defs/File",
-              "integer": "#/$defs/Integer",
-              "keyword": "#/$defs/Keyword",
-              "list": "#/$defs/List",
-              "record": "#/$defs/Record",
-              "string": "#/$defs/String",
-              "union": "#/$defs/Union"
-            },
-            "propertyName": "type"
-          },
-          "oneOf": [
-            {
-              "$ref": "#/$defs/Keyword"
-            },
-            {
-              "$ref": "#/$defs/String"
-            },
-            {
-              "$ref": "#/$defs/Integer"
-            },
-            {
-              "$ref": "#/$defs/Double"
-            },
-            {
-              "$ref": "#/$defs/CellID"
-            },
-            {
-              "$ref": "#/$defs/File"
-            },
-            {
-              "$ref": "#/$defs/Array"
-            },
-            {
-              "$ref": "#/$defs/Record"
-            },
-            {
-              "$ref": "#/$defs/Union"
-            },
-            {
-              "$ref": "#/$defs/List"
-            }
-          ],
-          "title": "Field"
+          "default": null,
+          "title": "Header"
         },
         "persistence": {
           "default": "none",
@@ -355,12 +337,17 @@
           "default": false,
           "title": "Empty Clears",
           "type": "boolean"
+        },
+        "write_if_empty": {
+          "default": false,
+          "title": "Write If Empty",
+          "type": "boolean"
         }
       },
       "required": [
-        "field"
+        "name"
       ],
-      "title": "BlockHeader",
+      "title": "Block",
       "type": "object"
     },
     "CellID": {
