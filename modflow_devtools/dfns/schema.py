@@ -501,7 +501,7 @@ class File(InputFieldBase):
     direction: Literal["in", "out"]
     # Whether a FILEIN/FILEOUT keyword precedes the path. Name-file entries
     # (`TDIS6 <file>`, `GWF6 <file> <name>`) have none.
-    mode_keyword: bool = True
+    direction_keyword: bool = True
     # The component the file is input for: a selector (see `admits`), resolved
     # among this component's children. See `_validate_file_links`.
     component: str | list[str] | None = None
@@ -727,7 +727,7 @@ def _render_shape(field: "Array") -> str:
 
 def _render_file(field: "File") -> str:
     path = f"<{field.name}>"
-    if field.mode_keyword:
+    if field.direction_keyword:
         path = f"{'FILEIN' if field.direction == 'in' else 'FILEOUT'} {path}"
     return _tag(field, path)
 

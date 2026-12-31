@@ -161,7 +161,7 @@ def _mvr_ctx(
     rows reference those rows.
     """
     mname = String(name="mname", tagged=False, pk=True)
-    mfname = File(name="mfname", direction="in", mode_keyword=False, component="model")
+    mfname = File(name="mfname", direction="in", direction_keyword=False, component="model")
     models_item = Record(
         name="models",
         fields={"mtype": String(name="mtype"), "mfname": mfname, "mname": mname},
@@ -1083,7 +1083,7 @@ def _ctx_sim():
                     name="mfname",
                     tagged=False,
                     direction="in",
-                    mode_keyword=False,
+                    direction_keyword=False,
                     component="model",
                     component_ftype="mtype",
                 ),
@@ -1096,7 +1096,7 @@ def _ctx_sim():
                     name="exgfile",
                     tagged=False,
                     direction="in",
-                    mode_keyword=False,
+                    direction_keyword=False,
                     component="exchange",
                     component_ftype="exgtype",
                 ),
@@ -1114,7 +1114,7 @@ def _ctx_sim():
                 name="fname",
                 tagged=False,
                 direction="in",
-                mode_keyword=False,
+                direction_keyword=False,
                 component="package",
                 component_ftype="ftype",
             ),

@@ -267,7 +267,7 @@ def _convert_field(
                 **common,  # type: ignore[arg-type]
                 tagged=f.tagged,
                 direction=f.direction,
-                mode_keyword=f.mode_keyword,
+                direction_keyword=f.direction_keyword,
                 component=list(f.component) if isinstance(f.component, list) else f.component,
                 component_ftype=f.component_ftype,
                 hosts=_hosts_for_file(component, block_name, field.name),

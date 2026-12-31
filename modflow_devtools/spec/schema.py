@@ -377,7 +377,7 @@ class CellID(InputFieldBase):
 class File(InputFieldBase):
     type: Literal["file"] = PydanticField(default="file", frozen=True)
     direction: Literal["in", "out"]
-    mode_keyword: bool = True
+    direction_keyword: bool = True
     component: str | list[str] | None = None
     component_ftype: str | None = None
     hosts: dict[str, str] | None = None
@@ -591,7 +591,7 @@ def _render_shape(field: Array) -> str:
 
 def _render_file(field: File) -> str:
     path = f"<{field.name}>"
-    if field.mode_keyword:
+    if field.direction_keyword:
         path = f"{'FILEIN' if field.direction == 'in' else 'FILEOUT'} {path}"
     return _tag(field, path)
 

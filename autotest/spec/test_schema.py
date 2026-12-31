@@ -407,7 +407,7 @@ def test_rejects_invalid_hosts_cellid_model_persistence_and_shapes() -> None:
                                     name="mfname",
                                     direction="in",
                                     tagged=False,
-                                    mode_keyword=False,
+                                    direction_keyword=False,
                                     component="model",
                                     component_ftype="mtype",
                                     hosts={"name": "missing_col"},

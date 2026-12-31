@@ -69,7 +69,7 @@ blocks:
         longname: name of tdis input file
         description: is the name of the Temporal Discretization (TDIS) Input File.
         direction: in
-        mode_keyword: false
+        direction_keyword: false
         component: sim-tdis
   models:
     fields:
@@ -94,7 +94,7 @@ blocks:
               description: is the file name of the model name file.
               tagged: false
               direction: in
-              mode_keyword: false
+              direction_keyword: false
               component: model
               component_ftype: mtype
             mname:
@@ -128,7 +128,7 @@ blocks:
               description: is the input file for the exchange.
               tagged: false
               direction: in
-              mode_keyword: false
+              direction_keyword: false
               component: exchange
               component_ftype: exgtype
             exgmnamea:
@@ -175,7 +175,7 @@ blocks:
               description: name of file containing solution input.
               tagged: false
               direction: in
-              mode_keyword: false
+              direction_keyword: false
               component: solution
               component_ftype: slntype
             slnmnames:

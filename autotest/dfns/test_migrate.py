@@ -1219,7 +1219,7 @@ def test_migrate_links_sim_nam(linked_spec, field, selector, component_ftype):
     file = linked_spec.components["sim-nam"].get_fields(recurse=True)[field]
     assert isinstance(file, v2.File)
     assert (file.component, file.component_ftype) == (selector, component_ftype)
-    assert file.direction == "in" and not file.mode_keyword
+    assert file.direction == "in" and not file.direction_keyword
     assert not file.optional
 
 

@@ -781,9 +781,9 @@
           "title": "Direction",
           "type": "string"
         },
-        "mode_keyword": {
+        "direction_keyword": {
           "default": true,
-          "title": "Mode Keyword",
+          "title": "Direction Keyword",
           "type": "boolean"
         },
         "component": {

@@ -904,7 +904,7 @@ def _link_namefile_fields(name: str, blocks: dict[str, v2.Block]) -> dict[str, v
             return v2.File(
                 **{**data, "optional": optional},
                 direction="in",
-                mode_keyword=False,
+                direction_keyword=False,
                 component=selector,
                 component_ftype=component_ftype,
             )
