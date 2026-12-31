@@ -35,6 +35,7 @@ from modflow_devtools.spec import (
     check_strict,
     component_json_schema,
     convert_dfns,
+    iter_subfields,
     validate,
 )
 
@@ -113,6 +114,49 @@ def test_load_rejects_unknown_block_attribute(tmp_path: Path) -> None:
     )
     with pytest.raises(ValueError, match="write_if_emtpy"):
         Spec.load(tmp_path)
+
+
+def test_columns_are_untagged_by_default(tmp_path: Path) -> None:
+    (tmp_path / "gwf-x.toml").write_text(
+        """
+        name = "gwf-x"
+        type = "package"
+        [blocks.data.width]
+        type = "integer"
+        [blocks.data.rows]
+        type = "list"
+        [blocks.data.rows.fields]
+        id = { type = "integer" }
+        width = { type = "integer", tagged = true }
+        [blocks.data.rows.fields.setting]
+        type = "union"
+        arms = { rate = { type = "double" } }
+        [observations.flow]
+        type = "union"
+        [observations.flow.arms]
+        boundname = { type = "string" }
+        [observations.flow.arms.connection]
+        type = "record"
+        [observations.flow.arms.connection.fields.id]
+        type = "union"
+        arms = { ifno = { type = "integer" }, boundname = { type = "string" } }
+        """
+    )
+    comp = Spec.load(tmp_path).components["gwf-x"]
+    assert comp.blocks is not None and comp.observations is not None
+    fields = comp.blocks["data"].fields
+    assert fields["width"].tagged
+    columns = fields["rows"].children
+    assert not columns["id"].tagged
+    assert columns["width"].tagged
+    assert columns["setting"].children["rate"].tagged
+    assert not any(f.tagged for f in iter_subfields(comp.observations["flow"]))
+
+    dumped = comp.dump(exclude_defaults=True)
+    rows = dumped["blocks"]["data"]["rows"]["fields"]
+    assert "tagged" not in rows["id"]
+    assert rows["width"]["tagged"] is True
+    assert "tagged" not in str(dumped["observations"])
 
 
 def test_schema_json_up_to_date() -> None:
