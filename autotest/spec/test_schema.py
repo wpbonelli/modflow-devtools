@@ -9,6 +9,8 @@ from pathlib import Path
 from typing import Literal
 
 import pytest
+import tomli
+import tomli_w
 from pydantic import ValidationError
 
 from modflow_devtools.dfns.schema import Dfns
@@ -166,6 +168,15 @@ def test_simple_dims_are_strings(full_spec: Spec) -> None:
     assert chd["runtime_dims"]["nbound"] == "rp"
     dis = full_spec.components["gwf-dis"].dump(exclude_defaults=True)
     assert dis["dims"]["nlay"] == {"value": "nlay", "scope": "model"}
+
+
+def test_toml_arrays_fit_on_one_line_when_short(full_spec: Spec) -> None:
+    toml = full_spec.components["gwf-chd"].dump_toml()
+    assert 'shape = ["ncolbnd", "nbound"]\n' in toml
+    for comp in full_spec.components.values():
+        text = comp.dump_toml()
+        assert tomli.loads(text) == tomli.loads(tomli_w.dumps(tomli.loads(text)))
+        assert all(len(line) <= 100 for line in text.split("\n") if line.endswith('"]'))
 
 
 def test_schema_json_up_to_date() -> None:
