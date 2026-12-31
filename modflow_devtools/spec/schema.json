@@ -333,9 +333,9 @@
           "title": "Persistence",
           "type": "string"
         },
-        "empty_clears": {
+        "clear_if_empty": {
           "default": false,
-          "title": "Empty Clears",
+          "title": "Clear If Empty",
           "type": "boolean"
         },
         "write_if_empty": {

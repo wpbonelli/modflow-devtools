@@ -317,7 +317,7 @@ def _convert_header(
             return {
                 "header": header,
                 "persistence": "per_array",
-                "empty_clears": "readarraygrid" in option_names,
+                "clear_if_empty": "readarraygrid" in option_names,
             }
         return {"header": header, "persistence": "per_setting"}
     raise ValueError(

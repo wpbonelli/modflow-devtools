@@ -186,8 +186,8 @@ def test_header_is_a_field(full_spec: Spec) -> None:
     assert list(chd) == ["header", "persistence", "stress_period_data"]
     assert chd["header"]["name"] == "iper"
     assert "tagged" not in chd["header"]
-    assert period("gwf-chdg")["empty_clears"] is True
-    assert "empty_clears" not in period("gwf-rcha")
+    assert period("gwf-chdg")["clear_if_empty"] is True
+    assert "clear_if_empty" not in period("gwf-rcha")
 
 
 def test_schema_json_up_to_date() -> None:
@@ -354,7 +354,7 @@ def test_two_model_cellids_use_model1_and_model2(full_spec: Spec) -> None:
     }
 
 
-def test_period_persistence_and_empty_clears(full_spec: Spec) -> None:
+def test_period_persistence_and_clear_if_empty(full_spec: Spec) -> None:
     def block_of(cname: str, bname: str) -> Block:
         comp = full_spec.components[cname]
         assert comp.blocks is not None
@@ -366,23 +366,23 @@ def test_period_persistence_and_empty_clears(full_spec: Spec) -> None:
         ("utl-tas", "time"),
     ]:
         b = block_of(cname, bname)
-        assert (b.persistence, b.empty_clears) == ("none", False)
+        assert (b.persistence, b.clear_if_empty) == ("none", False)
 
     for cname in ["gwf-chd", "gwf-wel", "gwf-mvr", "gwf-oc", "prt-prp"]:
         b = block_of(cname, "period")
-        assert (b.persistence, b.empty_clears) == ("replace", True)
+        assert (b.persistence, b.clear_if_empty) == ("replace", True)
 
     for cname in ["gwf-rcha", "gwf-evta", "utl-spca"]:
         b = block_of(cname, "period")
-        assert (b.persistence, b.empty_clears) == ("per_array", False)
+        assert (b.persistence, b.clear_if_empty) == ("per_array", False)
 
     for cname in ["gwf-chdg", "gwf-drng", "gwf-ghbg", "gwf-rivg", "gwf-welg"]:
         b = block_of(cname, "period")
-        assert (b.persistence, b.empty_clears) == ("per_array", True)
+        assert (b.persistence, b.clear_if_empty) == ("per_array", True)
 
     for cname in ["gwf-sfr", "gwf-lak", "gwf-maw", "gwf-uzf", "gwf-sto", "utl-spc", "utl-tvk"]:
         b = block_of(cname, "period")
-        assert (b.persistence, b.empty_clears) == ("per_setting", False)
+        assert (b.persistence, b.clear_if_empty) == ("per_setting", False)
 
 
 def test_preserves_developmode_and_local_bound_fks(full_spec: Spec) -> None:
@@ -624,14 +624,14 @@ def test_rejects_invalid_columns_cellid_model_persistence_and_shapes() -> None:
     flag = {"flag": Keyword(name="flag")}
     with pytest.raises(ValidationError, match="requires an integer header"):
         Block(name="period", fields=flag, persistence="replace")
-    for persistence, empty_clears in [("none", True), ("per_setting", True), ("replace", False)]:
-        with pytest.raises(ValidationError, match="empty_clears can only be set"):
+    for persistence, clear_if_empty in [("none", True), ("per_setting", True), ("replace", False)]:
+        with pytest.raises(ValidationError, match="clear_if_empty can only be set"):
             Block(
                 name="period",
                 fields=flag,
                 header=iper,
                 persistence=persistence,  # type: ignore[arg-type]
-                empty_clears=empty_clears,
+                clear_if_empty=clear_if_empty,
             )
     with pytest.raises(ValidationError, match="persistence='per_array' requires at least one"):
         Block(

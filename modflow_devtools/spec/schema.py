@@ -974,7 +974,7 @@ class Block(BaseModel):
     fields: dict[str, InputField]
     header: InputField | None = None
     persistence: PeriodPersistence = "none"
-    empty_clears: bool = False
+    clear_if_empty: bool = False
     write_if_empty: bool = False
 
     @classmethod
@@ -997,16 +997,16 @@ class Block(BaseModel):
         return v and _untag(v)
 
     @model_validator(mode="after")
-    def _derive_empty_clears(self) -> Block:
+    def _derive_clear_if_empty(self) -> Block:
         if self.persistence == "per_array":
             return self
         derived = self.persistence == "replace"
-        if "empty_clears" in self.model_fields_set and self.empty_clears != derived:
+        if "clear_if_empty" in self.model_fields_set and self.clear_if_empty != derived:
             raise ValueError(
-                f"Block {self.name!r}: empty_clears can only be set with persistence='per_array', "
-                f"it is {derived} for persistence={self.persistence!r}"
+                f"Block {self.name!r}: clear_if_empty can only be set with "
+                f"persistence='per_array', it is {derived} for persistence={self.persistence!r}"
             )
-        self.empty_clears = derived
+        self.clear_if_empty = derived
         return self
 
     @model_validator(mode="after")
@@ -1076,7 +1076,7 @@ class Block(BaseModel):
             if info.exclude_defaults:
                 _dump_untagged(self.header, data["header"])
         if info.exclude_defaults and self.persistence != "per_array":
-            data.pop("empty_clears", None)
+            data.pop("clear_if_empty", None)
         fields = data.pop("fields", {})
         return {**data, **fields}
 
