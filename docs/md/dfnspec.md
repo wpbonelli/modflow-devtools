@@ -287,7 +287,7 @@ A block represents a `BEGIN <name>` / `END <name>` section in an MF6 input file.
 | `name` | string | table key | Block name. |
 | `header` | field | `null` | The token after `BEGIN <name>`. Must give its `name` explicitly. A block with a header may repeat. |
 | `persistence` | string | `"none"` | How values carry forward to later blocks. See [below](#persistence). |
-| `empty_clears` | bool | varies | Whether an empty block clears the values in effect. Set only with `persistence = "per_array"`, where the default is `false`. |
+| `clear_if_empty` | bool | varies | Whether an empty block clears the values in effect. Set only with `persistence = "per_array"`, where the default is `false`. |
 | `write_if_empty` | bool | `false` | Whether a writer must emit the block even when all its fields are absent. |
 
 Every other key in the block's table is a field, in definition order. See [Fields](#fields). A field cannot have the name of a block attribute, or be called `fields`.
@@ -298,7 +298,7 @@ A block's optionality is derived: a block is optional if and only if all of its 
 
 Any value but `"none"` requires an integer `header`.
 
-| Value | Meaning | `empty_clears` | Used by |
+| Value | Meaning | `clear_if_empty` | Used by |
 |---|---|---|---|
 | `"none"` | Nothing carries forward. | `false` | `sim-nam` `solutiongroup`, `utl-obs` `continuous`, `utl-tas` `time` |
 | `"replace"` | Each block replaces everything from the previous one. | `true` | list-based stress packages, `gwf-hfb`, `gwf-csub`, `gwf-mvr`, `prt-prp`, output control |
