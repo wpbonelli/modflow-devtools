@@ -159,6 +159,14 @@ def test_columns_are_untagged_by_default(tmp_path: Path) -> None:
     assert "tagged" not in str(dumped["observations"])
 
 
+def test_simple_dims_are_strings(full_spec: Spec) -> None:
+    chd = full_spec.components["gwf-chd"].dump(exclude_defaults=True)
+    assert chd["dims"]["maxbound"] == "maxbound"
+    assert chd["runtime_dims"]["nbound"] == "rp"
+    dis = full_spec.components["gwf-dis"].dump(exclude_defaults=True)
+    assert dis["dims"]["nlay"] == {"value": "nlay", "scope": "model"}
+
+
 def test_schema_json_up_to_date() -> None:
     assert _SCHEMA_JSON.is_file()
     assert json.loads(_SCHEMA_JSON.read_text(encoding="utf-8")) == component_json_schema()

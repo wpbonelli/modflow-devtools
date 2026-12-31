@@ -7,7 +7,9 @@ from typing import Annotated, Any, Literal
 
 from pydantic import (
     BaseModel,
+    BeforeValidator,
     ConfigDict,
+    PlainSerializer,
     SerializationInfo,
     field_validator,
     model_serializer,
@@ -33,6 +35,16 @@ class RuntimeDim(BaseModel):
 
     set_in: Hook
     scope: DimScope = "component"
+
+
+RuntimeDimT = Annotated[
+    RuntimeDim,
+    BeforeValidator(
+        lambda v: {"set_in": v} if isinstance(v, str) else v,
+        json_schema_input_type=Hook | RuntimeDim,
+    ),
+    PlainSerializer(lambda dim: dim.set_in if dim.scope == "component" else dim.model_dump()),
+]
 
 
 class MemoryVariableBase(BaseModel):
