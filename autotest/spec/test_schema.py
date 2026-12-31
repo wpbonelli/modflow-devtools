@@ -103,10 +103,9 @@ def test_logical_queries_across_corpus(full_spec: Spec) -> None:
     assert full_spec.base_component("gwf-rcha") == "gwf-rch"
     assert full_spec.variant_family("gwf-rcha") == {"gwf-rch", "gwf-rcha"}
     assert full_spec.variant_family("gwf-rch") == {"gwf-rch", "gwf-rcha"}
-    assert full_spec.classify_option("gwf-rcha", "readasarrays").label == "layout"
-    assert not full_spec.classify_option("gwf-rcha", "readasarrays").affects_values
-    assert full_spec.classify_option("gwf-npf", "k22overk").affects_values
-    assert full_spec.classify_option("gwf-rcha", "fixed_cell").label == "logical"
+    assert full_spec.classify_option("gwf-rcha", "readasarrays") == "layout"
+    assert full_spec.classify_option("gwf-npf", "k22overk") == "layout"
+    assert full_spec.classify_option("gwf-rcha", "fixed_cell") == "logical"
     assert "layer_array_bound" in full_spec.roles_for("gwf-rcha")
     assert "bound" in full_spec.roles_for("gwf-rch")
     assert "bound" not in full_spec.roles_for("gwf-rcha")
@@ -121,7 +120,7 @@ def test_logical_queries_across_corpus(full_spec: Spec) -> None:
         for role in ("mover_provider", "mover_receiver")
         for impl in full_spec.implementations_of(role).values()
     )
-    assert full_spec.classify_option("gwf-rcha", "save_flows").label == "directive"
+    assert full_spec.classify_option("gwf-rcha", "save_flows") == "directive"
 
     assert full_spec.base_component("utl-spc") is None
     assert full_spec.base_component("utl-spca") == "utl-spc"
@@ -131,7 +130,7 @@ def test_logical_queries_across_corpus(full_spec: Spec) -> None:
         cname: [
             oname
             for oname in opt_block.fields
-            if full_spec.classify_option(cname, oname).label == "mixed"
+            if full_spec.classify_option(cname, oname) == "mixed"
         ]
         for cname, comp in full_spec.components.items()
         if (opt_block := (comp.blocks or {}).get("options")) is not None
@@ -260,9 +259,6 @@ def test_preserves_developmode_and_local_bound_fks(full_spec: Spec) -> None:
 
 
 def test_option_field_placement_and_validation() -> None:
-    with pytest.raises(ValidationError, match="requires label"):
-        Keyword(name="k22overk", affects_values=True)
-
     # A top-level field of the options block requires a label.
     with pytest.raises(ValidationError, match="requires a label"):
         Package(
@@ -309,14 +305,14 @@ def test_option_classification_is_read_from_the_field() -> None:
                 name="options",
                 fields={
                     "save_flows": Keyword(name="save_flows", label="directive"),
-                    "k22overk": Keyword(name="k22overk", label="layout", affects_values=True),
+                    "k22overk": Keyword(name="k22overk", label="layout"),
                 },
             )
         },
     )
     spec = Spec(components={"gwf-npf": pkg})
-    assert spec.classify_option("gwf-npf", "save_flows").label == "directive"
-    assert spec.classify_option("gwf-npf", "k22overk").affects_values
+    assert spec.classify_option("gwf-npf", "save_flows") == "directive"
+    assert spec.classify_option("gwf-npf", "k22overk") == "layout"
     assert spec.option("gwf-npf", "newton") is None
     assert spec.option("gwf-sto", "save_flows") is None
     with pytest.raises(KeyError, match="newton"):

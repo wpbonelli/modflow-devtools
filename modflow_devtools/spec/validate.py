@@ -138,13 +138,13 @@ def _validate_variants(spec: Spec) -> list[ValidationIssue]:
                 )
             )
         opt = spec.option(vname, vspec.option)
-        if opt is not None and opt.label not in ("layout", "mixed"):
+        if opt is not None and opt not in ("layout", "mixed"):
             issues.append(
                 ValidationIssue(
                     check="variant_option",
                     subject=f"{vname}.{vspec.option}",
                     message=(
-                        f"Variant option {vspec.option!r} has label {opt.label!r}, "
+                        f"Variant option {vspec.option!r} has label {opt!r}, "
                         "expected 'layout' or 'mixed'"
                     ),
                 )
@@ -273,13 +273,13 @@ def _validate_memory(spec: Spec) -> list[ValidationIssue]:
             # 4. encoding_flags must name layout/mixed options on the component.
             for flag in var.encoding_flags or []:
                 opt = spec.option(cname, flag)
-                if opt is not None and opt.label not in ("layout", "mixed"):
+                if opt is not None and opt not in ("layout", "mixed"):
                     issues.append(
                         ValidationIssue(
                             check="memory_encoding_flag",
                             subject=subject,
                             message=(
-                                f"encoding_flags entry {flag!r} has label {opt.label!r}; "
+                                f"encoding_flags entry {flag!r} has label {opt!r}; "
                                 "expected 'layout' or 'mixed'"
                             ),
                         )
@@ -301,13 +301,13 @@ def _validate_memory(spec: Spec) -> list[ValidationIssue]:
                 top_opt = _locate_option_name(comp, var.file_source)
                 if top_opt is not None:
                     opt = spec.option(cname, top_opt)
-                    if opt is not None and opt.label in ("directive", "layout"):
+                    if opt in ("directive", "layout"):
                         issues.append(
                             ValidationIssue(
                                 check="memory_directive_not_settable",
                                 subject=subject,
                                 message=(
-                                    f"Variable backed by {opt.label!r} option {top_opt!r} "
+                                    f"Variable backed by {opt!r} option {top_opt!r} "
                                     "must not be marked settable=True"
                                 ),
                             )

@@ -119,11 +119,6 @@
           "default": null,
           "title": "Label"
         },
-        "affects_values": {
-          "default": false,
-          "title": "Affects Values",
-          "type": "boolean"
-        },
         "type": {
           "const": "array",
           "default": "array",
@@ -490,11 +485,6 @@
           "default": null,
           "title": "Label"
         },
-        "affects_values": {
-          "default": false,
-          "title": "Affects Values",
-          "type": "boolean"
-        },
         "type": {
           "const": "cellid",
           "default": "cellid",
@@ -644,11 +634,6 @@
           "default": null,
           "title": "Label"
         },
-        "affects_values": {
-          "default": false,
-          "title": "Affects Values",
-          "type": "boolean"
-        },
         "type": {
           "const": "double",
           "default": "double",
@@ -781,11 +766,6 @@
           ],
           "default": null,
           "title": "Label"
-        },
-        "affects_values": {
-          "default": false,
-          "title": "Affects Values",
-          "type": "boolean"
         },
         "type": {
           "const": "file",
@@ -1042,11 +1022,6 @@
           "default": null,
           "title": "Label"
         },
-        "affects_values": {
-          "default": false,
-          "title": "Affects Values",
-          "type": "boolean"
-        },
         "type": {
           "const": "integer",
           "default": "integer",
@@ -1236,11 +1211,6 @@
           "default": null,
           "title": "Label"
         },
-        "affects_values": {
-          "default": false,
-          "title": "Affects Values",
-          "type": "boolean"
-        },
         "type": {
           "const": "keyword",
           "default": "keyword",
@@ -1371,11 +1341,6 @@
           ],
           "default": null,
           "title": "Label"
-        },
-        "affects_values": {
-          "default": false,
-          "title": "Affects Values",
-          "type": "boolean"
         },
         "type": {
           "const": "list",
@@ -2384,11 +2349,6 @@
           "default": null,
           "title": "Label"
         },
-        "affects_values": {
-          "default": false,
-          "title": "Affects Values",
-          "type": "boolean"
-        },
         "type": {
           "const": "record",
           "default": "record",
@@ -2881,11 +2841,6 @@
           "default": null,
           "title": "Label"
         },
-        "affects_values": {
-          "default": false,
-          "title": "Affects Values",
-          "type": "boolean"
-        },
         "type": {
           "const": "string",
           "default": "string",
@@ -3066,11 +3021,6 @@
           ],
           "default": null,
           "title": "Label"
-        },
-        "affects_values": {
-          "default": false,
-          "title": "Affects Values",
-          "type": "boolean"
         },
         "type": {
           "const": "union",

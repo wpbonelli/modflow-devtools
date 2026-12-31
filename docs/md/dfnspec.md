@@ -190,7 +190,7 @@ Every field is a tagged union discriminated by `type`.
 - `tagged`: `bool` (default `true`). Whether the field begins with its own keyword token in the input file. Derived (never declared) on `keyword` (always `true`), `record` (whether its first field is tagged or a dynamic keyword), `union` (whether every arm is tagged), and `list` (whether its item is tagged).
 - `deprecated`: `string | null` (default `null`). MF6 version in which the field was deprecated.
 - `removed`: `string | null` (default `null`). MF6 version in which the field was removed.
-- `label`, `affects_values`: option classification attributes, required and allowed only on top-level fields of the `options` block. See [Option classification](#option-classification).
+- `label`: option classification label, required and allowed only on top-level fields of the `options` block. See [Option classification](#option-classification).
 
 #### Scalars
 
@@ -296,16 +296,15 @@ Sum type. Cannot nest another union as an arm.
 
 ### Option classification
 
-Every top-level field in a component's `options` block carries its own option classification:
+Every top-level field in a component's `options` block carries its own option label:
 
 - `label`: `"logical" | "layout" | "directive" | "mixed"`. Required.
   - `logical`: changes the physical or mathematical problem solved by MODFLOW 6 (e.g., `newton`, `perched`, `mover`, `surf_rate_specified`).
   - `layout`: changes only how input data is encoded or stored, without changing the underlying model (e.g., `readasarrays`, `readarraygrid`, `k22overk`, `storagecoefficient`, `modelnames`, `local_xy`).
   - `directive`: controls output, diagnostics, or runtime I/O behavior without changing the physical solution (e.g., `print_input`, `save_flows`, `obs_filerecord`, `nogrb`).
   - `mixed`: changes both data encoding and numerical formulation (`head_based` in `gwf-csub`).
-- `affects_values`: `bool` (default `false`). Whether the option changes what stored values of other fields mean, as `k22overk` does for `k22` and `storagecoefficient` does for `ss`.
 
-`spec.option(component, option)` reads the classification from the field. Options that many components share, such as `save_flows` and `print_input`, repeat their label in each component.
+`spec.option(component, option)` reads the label from the field. Options that many components share, such as `save_flows` and `print_input`, repeat their label in each component.
 
 ```toml
 [blocks.options.fields.k22overk]
@@ -313,16 +312,15 @@ type = "keyword"
 longname = "keyword to indicate K22 is ratio of K"
 optional = true
 label = "layout"
-affects_values = true
 ```
 
 Some classifications of shared options are not obvious:
 
-- `ts_filerecord` and `tas_filerecord` are `logical` with `affects_values`, not `layout`. Time series and time-array series interpolate within a stress period, which period data cannot express without changing TDIS.
-- `auxmultname` is `logical` with `affects_values`. MODFLOW 6 multiplies the bound value by the current auxiliary value at every use, and that value may come from a time series, so the multiplier is part of the model.
+- `ts_filerecord` and `tas_filerecord` are `logical`, not `layout`. Time series and time-array series interpolate within a stress period, which period data cannot express without changing TDIS.
+- `auxmultname` is `logical`. MODFLOW 6 multiplies the bound value by the current auxiliary value at every use, and that value may come from a time series, so the multiplier is part of the model.
 - `readasarrays` and `readarraygrid` are `layout`. The list-based and array-based packages hold the same data in memory, but converting a list to arrays fails when a cell column has more than one entry, and the array forms have no boundnames.
 
-Tools use these classifications to separate logical model data from layout and directive encoding metadata (for example, placing `logical`/`mixed` options in xarray `Dataset.attrs` and `layout`/`directive` options in `Dataset.encoding`, or ignoring `directive` options when comparing models). A comparison of two models must decode the values that an `affects_values` option changes, or compare the option too.
+Tools use these classifications to separate logical model data from layout and directive encoding metadata (for example, placing `logical`/`mixed` options in xarray `Dataset.attrs` and `layout`/`directive` options in `Dataset.encoding`, or ignoring `directive` options when comparing models).
 
 ### Dimensions
 

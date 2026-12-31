@@ -6,7 +6,6 @@ label = "logical"
 
 [common.auxmultname]
 label = "logical"
-affects_values = true
 notes = "bound = value × aux is evaluated at every use against the current aux value, which may be a TS, so the rule itself is model content. Same structure as AUXDEPTHNAME. Snapshot re-encoding (multiply in) is still possible but loses the rule."
 
 [common.boundnames]
@@ -77,12 +76,10 @@ label = "directive"
 
 [common.tas_filerecord]
 label = "logical"
-affects_values = true
 notes = "Not layout: TS/TAS interpolate within a period, which period data cannot express without changing TDIS."
 
 [common.ts_filerecord]
 label = "logical"
-affects_values = true
 notes = "Not layout: TS/TAS interpolate within a period, which period data cannot express without changing TDIS."
 
 [common.xorigin]
@@ -99,7 +96,6 @@ label = "logical"
 
 [components.chf-dfw.length_conversion]
 label = "layout"
-affects_values = true
 notes = "Constant factor in Manning's eq. (unitconv=L^(1/3)*T). Re-encode n'=n/unitconv. Lens spans DFW+CXS."
 
 [components.chf-dfw.save_velocity]
@@ -107,7 +103,6 @@ label = "directive"
 
 [components.chf-dfw.time_conversion]
 label = "layout"
-affects_values = true
 notes = "Constant factor in Manning's eq. (unitconv=L^(1/3)*T). Re-encode n'=n/unitconv. Lens spans DFW+CXS."
 
 [components.chf-nam.newtonoptions]
@@ -287,7 +282,6 @@ label = "logical"
 
 [components.gwf-csub.cell_fraction]
 label = "layout"
-affects_values = true
 notes = "Interbed THICK given as fraction of cell thickness (static)."
 
 [components.gwf-csub.compaction_coarse_filerecord]
@@ -307,7 +301,6 @@ label = "directive"
 
 [components.gwf-csub.compression_indices]
 label = "layout"
-affects_values = true
 notes = "CR/CC vs SSE/SSI. MF6 converts SS to CR at init using void ratio and initial effective stress: computed lens. Check behaviour under HEAD_BASED before relying."
 
 [components.gwf-csub.effective_stress_lag]
@@ -322,12 +315,10 @@ label = "logical"
 
 [components.gwf-csub.head_based]
 label = "mixed"
-affects_values = true
 notes = "Formulation switch (lhead_based: logical) that also sets IPCH, i.e. preconsolidation given as head (the encoding INITIAL_PRECONSOLIDATION_HEAD selects). Two concepts on one keyword; the encoding part cannot be chosen separately."
 
 [components.gwf-csub.initial_preconsolidation_head]
 label = "layout"
-affects_values = true
 notes = "PCS given as head, not stress. Computed lens (geostatic stress)."
 
 [components.gwf-csub.ndelaycells]
@@ -338,17 +329,14 @@ label = "directive"
 
 [components.gwf-csub.specified_initial_delay_head]
 label = "layout"
-affects_values = true
 notes = "Absolute vs offset-from-initial-state. Computed lens: needs initial effective stress (from STRT, TOP/BOT, geostatic) to re-encode."
 
 [components.gwf-csub.specified_initial_interbed_state]
 label = "layout"
-affects_values = true
 notes = "Absolute vs offset-from-initial-state. Computed lens: needs initial effective stress (from STRT, TOP/BOT, geostatic) to re-encode."
 
 [components.gwf-csub.specified_initial_preconsolidation_stress]
 label = "layout"
-affects_values = true
 notes = "Absolute vs offset-from-initial-state. Computed lens: needs initial effective stress (from STRT, TOP/BOT, geostatic) to re-encode."
 
 [components.gwf-csub.straincg_filerecord]
@@ -372,7 +360,6 @@ label = "directive"
 
 [components.gwf-drn.auxdepthname]
 label = "logical"
-affects_values = true
 notes = "Unlike AUXMULTNAME, gives an aux column a new physical role (drain scaling depth)."
 
 [components.gwf-drn.dev_cubic_scaling]
@@ -413,7 +400,6 @@ notes = "Activates implicit matrix formulation for LAK."
 
 [components.gwf-lak.length_conversion]
 label = "layout"
-affects_values = true
 notes = "Constant factor in Manning's equation (unitconv=L^(1/3)*T). Re-encode roughness by dividing by unitconv."
 
 [components.gwf-lak.maximum_iterations]
@@ -436,7 +422,6 @@ label = "logical"
 
 [components.gwf-lak.time_conversion]
 label = "layout"
-affects_values = true
 notes = "Constant factor in Manning's equation (unitconv=L^(1/3)*T). Re-encode roughness by dividing by unitconv."
 
 [components.gwf-maw.dev_peaceman_effective_radius]
@@ -513,12 +498,10 @@ label = "logical"
 
 [components.gwf-npf.k22overk]
 label = "layout"
-affects_values = true
 notes = "K22/K33 given as ratio to K. Applied at load (npf:1957,1987) and to TVK values against the then-current K11 (tvk:239-250). Lens spans NPF+TVK; needs TVK schedule."
 
 [components.gwf-npf.k33overk]
 label = "layout"
-affects_values = true
 notes = "K22/K33 given as ratio to K. Applied at load (npf:1957,1987) and to TVK values against the then-current K11 (tvk:239-250). Lens spans NPF+TVK; needs TVK schedule."
 
 [components.gwf-npf.perched]
@@ -535,7 +518,6 @@ label = "directive"
 
 [components.gwf-npf.thickstrt]
 label = "logical"
-affects_values = true
 notes = "Thickness from STRT-BOT: not re-encodable by editing TOP, which has other uses."
 
 [components.gwf-npf.tvk_filerecord]
@@ -570,7 +552,6 @@ label = "logical"
 
 [components.gwf-sfr.length_conversion]
 label = "layout"
-affects_values = true
 notes = "Constant factor in Manning's equation (unitconv=L^(1/3)*T). Re-encode roughness by dividing by unitconv."
 
 [components.gwf-sfr.maximum_depth_change]
@@ -596,12 +577,10 @@ label = "logical"
 
 [components.gwf-sfr.time_conversion]
 label = "layout"
-affects_values = true
 notes = "Constant factor in Manning's equation (unitconv=L^(1/3)*T). Re-encode roughness by dividing by unitconv."
 
 [components.gwf-sfr.unit_conversion]
 label = "layout"
-affects_values = true
 notes = "Constant Manning factor in SFR (same role as length_conversion and time_conversion)."
 
 [components.gwf-sto.dev_oldstorageformulation]
@@ -615,7 +594,6 @@ label = "logical"
 
 [components.gwf-sto.storagecoefficient]
 label = "layout"
-affects_values = true
 notes = "SS given as S; thickness=1 instead of top-bot (static). Lens spans STO+TVS. Runtime memory holds the undecoded value: decoding is lazy."
 
 [components.gwf-sto.tvs_filerecord]
@@ -678,12 +656,10 @@ label = "logical"
 
 [components.gwf-wel.auto_flow_reduce_auxname]
 label = "logical"
-affects_values = true
 notes = "Aux column supplying per-well AUTO_FLOW_REDUCE value."
 
 [components.gwf-wel.flow_reduction_length]
 label = "layout"
-affects_values = true
 notes = "AUTO_FLOW_REDUCE given as length instead of fraction of (static) cell thickness. Per-cell lens: one length ≠ one fraction across cells, so a uniform scalar may not re-encode to a scalar. Partial lens."
 
 [components.gwt-adv.ats_percel]
@@ -788,7 +764,6 @@ label = "logical"
 
 [components.olf-dfw.length_conversion]
 label = "layout"
-affects_values = true
 notes = "Constant factor in Manning's eq. (unitconv=L^(1/3)*T). Re-encode n'=n/unitconv. Lens spans DFW+CXS."
 
 [components.olf-dfw.save_velocity]
@@ -796,7 +771,6 @@ label = "directive"
 
 [components.olf-dfw.time_conversion]
 label = "layout"
-affects_values = true
 notes = "Constant factor in Manning's eq. (unitconv=L^(1/3)*T). Re-encode n'=n/unitconv. Lens spans DFW+CXS."
 
 [components.olf-nam.newtonoptions]
@@ -884,17 +858,14 @@ label = "logical"
 
 [components.prt-prp.local_xy]
 label = "layout"
-affects_values = true
 notes = "PRT release point x/y expressed in [0, 1] local cell bounding-box coordinates (static grid geometry)."
 
 [components.prt-prp.local_xy_offset]
 label = "layout"
-affects_values = true
 notes = "PRT release point x/y expressed as offsets from static cell center in model length units."
 
 [components.prt-prp.local_z]
 label = "logical"
-affects_values = true
 notes = "Looks like a coordinate encoding, but scales by simulated saturation at release time (gwfsat), so it is a statement about the model, not a static lens."
 
 [components.prt-prp.release_time_frequency]
@@ -957,7 +928,6 @@ label = "logical"
 
 [components.sln-ims.complexity]
 label = "layout"
-affects_values = true
 notes = "Preset that expands to solver parameter defaults. Expanding it is lossless. The parameters themselves are logical."
 
 [components.sln-ims.csv_inner_output_filerecord]

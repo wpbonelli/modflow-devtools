@@ -140,16 +140,13 @@ _STAGING_VARS = frozenset({"cellid_pkgdata"})
 
 
 @cache
-def _load_legacy_options() -> dict[str, dict[str, schema.Option]]:
-    """Load option classifications keyed by component name, with shared ones under ``""``."""
+def _load_legacy_options() -> dict[str, dict[str, schema.OptionLabel]]:
+    """Load option labels keyed by component name, with shared ones under ``""``."""
     with _LEGACY_OPTIONS_PATH.open("rb") as f:
         raw = tomli.load(f)
 
-    def _options(table: dict[str, dict[str, Any]]) -> dict[str, schema.Option]:
-        return {
-            name: schema.Option(label=o["label"], affects_values=o.get("affects_values", False))
-            for name, o in table.items()
-        }
+    def _options(table: dict[str, dict[str, Any]]) -> dict[str, schema.OptionLabel]:
+        return {name: cast("schema.OptionLabel", o["label"]) for name, o in table.items()}
 
     return {
         "": _options(raw.get("common", {})),
@@ -157,7 +154,7 @@ def _load_legacy_options() -> dict[str, dict[str, schema.Option]]:
     }
 
 
-def _legacy_option(cname: str, opt_name: str) -> schema.Option | None:
+def _legacy_option(cname: str, opt_name: str) -> schema.OptionLabel | None:
     """Classify an option from its component, its variant base, then the shared table."""
     options = _load_legacy_options()
     variant = _VARIANTS.get(cname)
@@ -200,7 +197,7 @@ def _hosts_for_file(
 
 def _common_field_kwargs(
     field: LegacyInputField,
-    option_meta: schema.Option | None = None,
+    option_label: schema.OptionLabel | None = None,
 ) -> dict[str, object]:
     kwargs: dict[str, object] = {
         "name": field.name,
@@ -214,9 +211,8 @@ def _common_field_kwargs(
         "removed": field.removed,
         "deprecated": field.deprecated,
     }
-    if option_meta is not None:
-        kwargs["label"] = option_meta.label
-        kwargs["affects_values"] = option_meta.affects_values
+    if option_label is not None:
+        kwargs["label"] = option_label
     return kwargs
 
 
@@ -224,9 +220,9 @@ def _convert_field(
     field: LegacyInputField,
     component: LegacyComponent,
     block_name: str,
-    option_meta: schema.Option | None = None,
+    option_label: schema.OptionLabel | None = None,
 ) -> schema.InputField:
-    common = _common_field_kwargs(field, option_meta=option_meta)
+    common = _common_field_kwargs(field, option_label=option_label)
     f: Any = field
     match field.type:
         case "keyword":
@@ -469,7 +465,7 @@ def _resolve_memory_sources(
         bname, top_name = _locate_field(blocks, file_source)
         if bname == "options" and top_name is not None:
             opt = _legacy_option(cname, top_name)
-            if opt is not None and opt.label in ("directive", "layout"):
+            if opt in ("directive", "layout"):
                 return None, file_source
             return file_source, file_source
         if file_source in _FILE_ONLY_FIELDS or file_source.endswith("_filename"):
@@ -498,7 +494,7 @@ def _is_settable(
         bname, top_name = _locate_field(blocks, file_source)
         if bname == "options" and top_name is not None:
             opt = _legacy_option(cname, top_name)
-            if opt is not None and opt.label in ("directive", "layout"):
+            if opt in ("directive", "layout"):
                 return False
         if bname == "dimensions":
             return False
@@ -511,7 +507,7 @@ def _is_settable(
         return True
     if bname == "options" and top_name is not None and dtype == "double":
         opt = _legacy_option(cname, top_name)
-        if opt is not None and opt.label in ("logical", "mixed"):
+        if opt in ("logical", "mixed"):
             return True
     return False
 
@@ -590,9 +586,9 @@ def convert_component(component: LegacyComponent) -> schema.Component:
         for bname, block in component.blocks.items():
             converted_fields: dict[str, schema.InputField] = {}
             for fname, field in block.fields.items():
-                opt_meta = _legacy_option(component.name, fname) if bname == "options" else None
+                opt_label = _legacy_option(component.name, fname) if bname == "options" else None
                 converted_fields[fname] = _convert_field(
-                    field, component, bname, option_meta=opt_meta
+                    field, component, bname, option_label=opt_label
                 )
             blocks[bname] = schema.Block(
                 name=block.name,

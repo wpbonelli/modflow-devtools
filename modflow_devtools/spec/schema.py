@@ -54,16 +54,6 @@ CellModel = Literal["model1", "model2"] | None
 PeriodPersistence = Literal["none", "replace", "per_array", "per_setting"]
 
 
-class Option(BaseModel):
-    """Classification of an option field."""
-
-    model_config = ConfigDict(frozen=True, extra="forbid")
-
-    label: OptionLabel
-    affects_values: bool = False
-    """Whether the option changes what stored values of other fields mean."""
-
-
 class RoleImplementation(BaseModel):
     """How a component implements a cross-component role."""
 
@@ -148,7 +138,6 @@ class InputFieldBase(BaseModel):
     removed: str | None = None
     deprecated: str | None = None
     label: OptionLabel | None = None
-    affects_values: bool = False
 
     @field_validator("when")
     @classmethod
@@ -164,12 +153,6 @@ class InputFieldBase(BaseModel):
             return tuple(freeze(i) for i in x) if isinstance(x, list) else x
 
         return freeze(v)
-
-    @model_validator(mode="after")
-    def _check_option_attrs(self) -> InputFieldBase:
-        if self.label is None and self.affects_values:
-            raise ValueError(f"{type(self).__name__} {self.name!r}: affects_values requires label")
-        return self
 
     @model_serializer(mode="wrap")
     def _serialize(self, handler: Any, info: SerializationInfo) -> dict[str, Any]:
@@ -1665,14 +1648,14 @@ def _inject_names(comp_data: dict[str, Any]) -> None:
                 _inject_field_names(header_field.get("arms") or {})
 
 
-def _field_option(component: ComponentBase, option_name: str) -> Option | None:
+def _field_option(component: ComponentBase, option_name: str) -> OptionLabel | None:
     opt_block = (component.blocks or {}).get("options")
     if opt_block is None:
         return None
     field = opt_block.fields.get(option_name)
-    if field is None or field.label is None:
+    if field is None:
         return None
-    return Option(label=field.label, affects_values=field.affects_values)
+    return field.label
 
 
 class Spec(BaseModel):
@@ -1735,18 +1718,18 @@ class Spec(BaseModel):
                 family.add(cname)
         return family
 
-    def option(self, component_name: str, option_name: str) -> Option | None:
-        """Return the classification of an option of a component, or None if absent."""
+    def option(self, component_name: str, option_name: str) -> OptionLabel | None:
+        """Return the classification label of an option of a component, or None if absent."""
         comp = self.components.get(component_name)
         return None if comp is None else _field_option(comp, option_name)
 
-    def classify_option(self, component_name: str, option_name: str) -> Option:
-        spec = self.option(component_name, option_name)
-        if spec is None:
+    def classify_option(self, component_name: str, option_name: str) -> OptionLabel:
+        label = self.option(component_name, option_name)
+        if label is None:
             raise KeyError(
                 f"Option {option_name!r} on component {component_name!r} is not classified"
             )
-        return spec
+        return label
 
     def roles_for(self, component_name: str) -> dict[RoleName, RoleImplementation]:
         comp = self.components.get(component_name)
