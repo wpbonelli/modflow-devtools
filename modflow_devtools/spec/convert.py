@@ -19,20 +19,6 @@ if TYPE_CHECKING:
 
 _LEGACY_OPTIONS_PATH = Path(__file__).parent / "_legacy_options.toml"
 
-# Parent-hosted logical attributes and arrows serialized on binding rows.
-# Keys are (component_name, block_name, file_field_name); model name files
-# (`type == "model"`) are handled uniformly via their `packages` block.
-_HOSTED_BINDINGS: dict[tuple[str, str, str], dict[str, str]] = {
-    ("sim-nam", "models", "mfname"): {"name": "mname"},
-    ("sim-nam", "exchanges", "exgfile"): {"model1": "exgmnamea", "model2": "exgmnameb"},
-    ("sim-nam", "solutiongroup", "slnfname"): {"models": "slnmnames"},
-    ("gwt-ssm", "fileinput", "spc6_filename"): {"flow_package": "pname", "mixed": "mixed"},
-    ("gwe-ssm", "fileinput", "spc6_filename"): {"flow_package": "pname", "mixed": "mixed"},
-    ("gwf-lak", "tables", "tab6_filename"): {"feature": "ifno"},
-    ("gwf-sfr", "crosssections", "tab6_filename"): {"feature": "ifno"},
-    ("gwf-sfr", "period", "tab6_filename"): {"feature": "ifno"},
-}
-
 # Logical model-type metadata not present in legacy DFN files.
 _MODEL_METADATA: dict[str, dict[str, Any]] = {
     "gwf-nam": {
@@ -186,13 +172,16 @@ def _convert_cell_model(model: legacy.CellModel) -> schema.CellModel:
     return None
 
 
-def _hosts_for_file(
-    component: LegacyComponent, block_name: str, field_name: str
-) -> dict[str, str] | None:
-    if component.type == "model" and block_name == "packages" and field_name == "fname":
-        return {"name": "pname"}
-    hosts = _HOSTED_BINDINGS.get((component.name, block_name, field_name))
-    return dict(hosts) if hosts is not None else None
+def _columns_for_file(
+    component: LegacyComponent, field_name: str, ftype_column: str | None
+) -> dict[schema.FileColumn, str] | None:
+    columns: dict[schema.FileColumn, str] = {}
+    if ftype_column is not None:
+        columns["ftype"] = ftype_column
+    if (component.name, field_name) == ("sim-nam", "exgfile"):
+        columns["model1"] = "exgmnamea"
+        columns["model2"] = "exgmnameb"
+    return columns or None
 
 
 def _common_field_kwargs(
@@ -269,8 +258,7 @@ def _convert_field(
                 direction=f.direction,
                 direction_keyword=f.direction_keyword,
                 component=list(f.component) if isinstance(f.component, list) else f.component,
-                component_ftype=f.component_ftype,
-                hosts=_hosts_for_file(component, block_name, field.name),
+                columns=_columns_for_file(component, field.name, f.component_ftype),
             )
         case "array":
             return schema.Array(

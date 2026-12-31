@@ -138,13 +138,13 @@ def test_logical_queries_across_corpus(full_spec: Spec) -> None:
     assert {k: v for k, v in mixed.items() if v} == {"gwf-csub": ["head_based"]}
 
 
-def test_all_seven_hosted_binding_families(full_spec: Spec) -> None:
+def test_file_columns(full_spec: Spec) -> None:
     found: dict[tuple[str, str, str], dict[str, str]] = {}
 
     def walk(cname: str, bname: str, fields: dict) -> None:
         for field in fields.values():
-            if isinstance(field, File) and field.hosts is not None:
-                found[(cname, bname, field.name)] = field.hosts
+            if isinstance(field, File) and field.columns is not None:
+                found[(cname, bname, field.name)] = field.columns
             elif isinstance(field, Record):
                 walk(cname, bname, field.fields)
             elif isinstance(field, Union):
@@ -158,22 +158,57 @@ def test_all_seven_hosted_binding_families(full_spec: Spec) -> None:
             walk(cname, bname, block.fields)
 
     expected = {
-        ("sim-nam", "models", "mfname"): {"name": "mname"},
-        ("sim-nam", "exchanges", "exgfile"): {"model1": "exgmnamea", "model2": "exgmnameb"},
-        ("sim-nam", "solutiongroup", "slnfname"): {"models": "slnmnames"},
-        ("chf-nam", "packages", "fname"): {"name": "pname"},
-        ("gwe-nam", "packages", "fname"): {"name": "pname"},
-        ("gwf-nam", "packages", "fname"): {"name": "pname"},
-        ("gwt-nam", "packages", "fname"): {"name": "pname"},
-        ("olf-nam", "packages", "fname"): {"name": "pname"},
-        ("prt-nam", "packages", "fname"): {"name": "pname"},
-        ("gwt-ssm", "fileinput", "spc6_filename"): {"flow_package": "pname", "mixed": "mixed"},
-        ("gwe-ssm", "fileinput", "spc6_filename"): {"flow_package": "pname", "mixed": "mixed"},
-        ("gwf-lak", "tables", "tab6_filename"): {"feature": "ifno"},
-        ("gwf-sfr", "crosssections", "tab6_filename"): {"feature": "ifno"},
-        ("gwf-sfr", "period", "tab6_filename"): {"feature": "ifno"},
+        ("sim-nam", "models", "mfname"): {"ftype": "mtype"},
+        ("sim-nam", "exchanges", "exgfile"): {
+            "ftype": "exgtype",
+            "model1": "exgmnamea",
+            "model2": "exgmnameb",
+        },
+        ("sim-nam", "solutiongroup", "slnfname"): {"ftype": "slntype"},
+        ("chf-nam", "packages", "fname"): {"ftype": "ftype"},
+        ("gwe-nam", "packages", "fname"): {"ftype": "ftype"},
+        ("gwf-nam", "packages", "fname"): {"ftype": "ftype"},
+        ("gwt-nam", "packages", "fname"): {"ftype": "ftype"},
+        ("olf-nam", "packages", "fname"): {"ftype": "ftype"},
+        ("prt-nam", "packages", "fname"): {"ftype": "ftype"},
     }
     assert found == expected
+
+
+def _link_spec(file: File) -> dict:
+    item = Record(
+        name="packages",
+        fields={
+            "ftype": String(name="ftype", tagged=False),
+            "num": Integer(name="num", tagged=False),
+            file.name: file,
+        },
+    )
+    block = Block(name="packages", fields={"packages": List(name="packages", item=item)})
+    return {
+        "sim-nam": Simulation(name="sim-nam"),
+        "gwf-nam": Model(
+            name="gwf-nam", parent="sim-nam", ftype="GWF6", blocks={"packages": block}
+        ),
+        "gwf-ic": Package(name="gwf-ic", parent="gwf-nam", ftype="IC6"),
+        "gwf-npf": Package(name="gwf-npf", parent="gwf-nam", ftype="NPF6"),
+    }
+
+
+@pytest.mark.parametrize(
+    "columns, match",
+    [
+        (None, "columns has no 'ftype'"),
+        ({"model1": "ftype"}, "columns has no 'ftype'"),
+        ({"ftype": "num"}, "not a sibling String"),
+        ({"ftype": "missing_col"}, "not a sibling String"),
+    ],
+)
+def test_file_ftype_column_required(columns, match) -> None:
+    """A file that can hold several file types needs a string column for its type."""
+    file = File(name="fname", direction="in", component="package", columns=columns)
+    with pytest.raises(ValidationError, match=match):
+        Spec(components=_link_spec(file))
 
 
 def test_two_model_cellids_use_model1_and_model2(full_spec: Spec) -> None:
@@ -385,11 +420,13 @@ def test_rejects_cross_component_fk_and_legacy_attrs() -> None:
         )
 
 
-def test_rejects_invalid_hosts_cellid_model_persistence_and_shapes() -> None:
+def test_rejects_invalid_columns_cellid_model_persistence_and_shapes() -> None:
     with pytest.raises(ValidationError, match="direction='in'"):
-        File(name="out", direction="out", hosts={"name": "pname"})
-    with pytest.raises(ValidationError, match="hosts cannot reference"):
-        File(name="fname", direction="in", component="package", hosts={"name": "fname"})
+        File(name="out", direction="out", columns={"ftype": "ftype"})
+    with pytest.raises(ValidationError, match="columns cannot reference"):
+        File(name="fname", direction="in", component="package", columns={"ftype": "fname"})
+    with pytest.raises(ValidationError, match="'ftype', 'model1' or 'model2'"):
+        File(name="fname", direction="in", component="package", columns={"name": "pname"})
 
     sim = Simulation(
         name="sim-nam",
@@ -409,8 +446,7 @@ def test_rejects_invalid_hosts_cellid_model_persistence_and_shapes() -> None:
                                     tagged=False,
                                     direction_keyword=False,
                                     component="model",
-                                    component_ftype="mtype",
-                                    hosts={"name": "missing_col"},
+                                    columns={"ftype": "mtype", "model1": "missing_col"},
                                 ),
                             },
                         ),

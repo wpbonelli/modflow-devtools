@@ -536,10 +536,14 @@ In cases such as these, where some of a component's attributes are written in an
 | `direction` | string | required | `"in"` or `"out"`. |
 | `direction_keyword` | bool | `true` | Whether `FILEIN` or `FILEOUT` precedes the path. |
 | `component` | string or list | `null` | The component the file belongs to. Takes the same selectors as [`parent`](#parent). |
-| `component_ftype` | string | `null` | Name of the neighboring column holding the file's `ftype`, when `component` can match several. |
-| `hosts` | table | `null` | Attributes of the file's component that are written in neighboring columns. Maps attribute names to column names. |
+| `columns` | table | `null` | Neighboring columns that describe the file's component. See below. |
 
-For example, an exchange's two model names are written in the simulation name file, next to the path to the exchange file:
+`columns` maps any of these keys to column names:
+
+- `ftype`: the column holding the file's `ftype`. Required if `component` matches components with different `ftype`s.
+- `model1`, `model2`: the columns naming an exchange's first and second models. These are the models that a [`cellid`](#cellid)'s `model` refers to.
+
+For example, an exchange's file type and two model names are written in the simulation name file, next to the path to the exchange file:
 
 ```toml
 # sim-nam
@@ -553,8 +557,7 @@ tagged = false
 direction = "in"
 direction_keyword = false
 component = "exchange"
-component_ftype = "exgtype"
-hosts = { model1 = "exgmnamea", model2 = "exgmnameb" }
+columns = { ftype = "exgtype", model1 = "exgmnamea", model2 = "exgmnameb" }
 
 [blocks.exchanges.fields.exchanges.item.fields.exgmnamea]
 type = "string"
@@ -891,7 +894,12 @@ MODFLOW 6 has many other constraints and rules, many of which involve more than 
 
 The specification does not state rules like these. Consumers of the spec must check constraints like these themselves. MODFLOW 6, for instance, checks them all during input loading.
 
-The specification supplies the data such checks read: the solution and discretization types on each model, the roles each component implements (`[roles]`), local `pk` and `fk` columns, `File.hosts`, and `[observations]` forms.
+Some columns also have a meaning that the specification does not encode:
+
+- In a name file, the `pk` column in a model's or package's row is the name of that model or package.
+- In SSM, `pname` names a package of the flow model.
+
+The specification supplies the data such checks read: the solution and discretization types on each model, the roles each component implements (`[roles]`), local `pk` and `fk` columns, `File.columns`, and `[observations]` forms.
 
 ## Runtime memory
 

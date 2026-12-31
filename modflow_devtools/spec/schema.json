@@ -804,23 +804,18 @@
           "default": null,
           "title": "Component"
         },
-        "component_ftype": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Component Ftype"
-        },
-        "hosts": {
+        "columns": {
           "anyOf": [
             {
               "additionalProperties": {
                 "type": "string"
+              },
+              "propertyNames": {
+                "enum": [
+                  "ftype",
+                  "model1",
+                  "model2"
+                ]
               },
               "type": "object"
             },
@@ -829,7 +824,7 @@
             }
           ],
           "default": null,
-          "title": "Hosts"
+          "title": "Columns"
         }
       },
       "required": [

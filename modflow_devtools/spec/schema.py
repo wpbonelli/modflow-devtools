@@ -51,6 +51,7 @@ OptionLabel = Literal["logical", "layout", "directive", "mixed"]
 RoleName = Literal["mover_provider", "mover_receiver", "bound", "layer_array_bound"]
 Index = bool | Literal["signed"]
 CellModel = Literal["model1", "model2"] | None
+FileColumn = Literal["ftype", "model1", "model2"]
 PeriodPersistence = Literal["none", "replace", "per_array", "per_setting"]
 
 
@@ -379,31 +380,26 @@ class File(InputFieldBase):
     direction: Literal["in", "out"]
     direction_keyword: bool = True
     component: str | list[str] | None = None
-    component_ftype: str | None = None
-    hosts: dict[str, str] | None = None
+    columns: dict[FileColumn, str] | None = None
 
     @model_validator(mode="after")
-    def _check_hosts(self) -> File:
-        if self.hosts is None:
+    def _check_columns(self) -> File:
+        if self.columns is None:
             return self
-        if not self.hosts:
-            raise ValueError(f"File {self.name!r}: hosts must not be empty when set")
+        if not self.columns:
+            raise ValueError(f"File {self.name!r}: columns must not be empty when set")
         if self.direction != "in" or self.component is None:
             raise ValueError(
-                f"File {self.name!r}: hosts requires direction='in' and a bound component"
+                f"File {self.name!r}: columns requires direction='in' and a bound component"
             )
-        for child_attr, sibling in self.hosts.items():
-            if not _IDENT_RE.match(child_attr):
-                raise ValueError(
-                    f"File {self.name!r}: hosts key {child_attr!r} must be an identifier"
-                )
+        for sibling in self.columns.values():
             if not _IDENT_RE.match(sibling):
                 raise ValueError(
-                    f"File {self.name!r}: hosts sibling {sibling!r} must be an identifier"
+                    f"File {self.name!r}: columns sibling {sibling!r} must be an identifier"
                 )
             if sibling == self.name:
                 raise ValueError(
-                    f"File {self.name!r}: hosts cannot reference the file field itself"
+                    f"File {self.name!r}: columns cannot reference the file field itself"
                 )
         return self
 
@@ -1435,17 +1431,11 @@ def iter_files_with_context(
 def _validate_file_links(component: ComponentBase, spec: Spec) -> None:
     for block in (component.blocks or {}).values():
         for file_field, direct_siblings, record_siblings in iter_files_with_context(block.fields):
-            if (
-                file_field.component is None
-                and file_field.component_ftype is None
-                and file_field.hosts is None
-            ):
+            if file_field.component is None:
                 continue
             where = f"{component.name}: File {file_field.name!r}"
             if file_field.direction != "in":
                 raise ValueError(f"{where}: only an input file may link a component")
-            if file_field.component is None:
-                raise ValueError(f"{where}: component_ftype without component")
             targets = [
                 n
                 for n, c in spec.children(component.name).items()
@@ -1456,25 +1446,25 @@ def _validate_file_links(component: ComponentBase, spec: Spec) -> None:
                     f"{where}: component={file_field.component!r} matches none of this "
                     "component's children"
                 )
-            if file_field.component_ftype is None:
+            columns = file_field.columns or {}
+            if "ftype" not in columns:
                 families = {spec.components[n].ftype or n for n in targets}
                 if len(families) > 1:
                     raise ValueError(
                         f"{where}: component={file_field.component!r} matches several "
-                        f"components {sorted(targets)} and has no component_ftype"
+                        f"components {sorted(targets)} and columns has no 'ftype'"
                     )
-            elif not isinstance(direct_siblings.get(file_field.component_ftype), String):
+            elif not isinstance(direct_siblings.get(columns["ftype"]), String):
                 raise ValueError(
-                    f"{where}: component_ftype={file_field.component_ftype!r} is not a sibling "
-                    "String field in the same record"
+                    f"{where}: columns maps 'ftype' to {columns['ftype']!r}, which is not a "
+                    "sibling String field in the same record"
                 )
-            if file_field.hosts is not None:
-                for child_attr, sibling_name in file_field.hosts.items():
-                    if sibling_name not in record_siblings:
-                        raise ValueError(
-                            f"{where}: hosts maps {child_attr!r} to unknown sibling "
-                            f"{sibling_name!r} in enclosing record"
-                        )
+            for child_attr, sibling_name in columns.items():
+                if sibling_name not in record_siblings:
+                    raise ValueError(
+                        f"{where}: columns maps {child_attr!r} to unknown sibling "
+                        f"{sibling_name!r} in enclosing record"
+                    )
 
 
 def _is_cellid(field: InputField) -> bool:
