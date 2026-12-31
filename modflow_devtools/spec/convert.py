@@ -95,11 +95,6 @@ _LAYER_ARRAY_INDEX_FIELD: dict[str, str] = {
     "gwf-evta": "ievt",
 }
 
-# Grid-array stress packages whose active cells come from non-NODATA grid entries.
-_GRID_ARRAY_STRESS_COMPONENTS = frozenset(
-    {"gwf-chdg", "gwf-drng", "gwf-ghbg", "gwf-rivg", "gwf-welg"}
-)
-
 # APT period concentration/temperature memory arrays -> period block field name.
 _APT_PERIOD_SOURCES: dict[str, tuple[str, ...]] = {
     "concrain": ("rainfall",),
@@ -117,9 +112,6 @@ _APT_PERIOD_SOURCES: dict[str, tuple[str, ...]] = {
     "concuzet": ("uzet",),
     "tempuzet": ("uzet",),
 }
-
-# Input-file fields that are file-linking/syntax tokens rather than logical data.
-_FILE_ONLY_FIELDS = frozenset({"tab6", "tab6_filename"})
 
 # IDM single-row staging buffers that are not writable runtime model parameters.
 _STAGING_VARS = frozenset({"cellid_pkgdata"})
@@ -386,80 +378,37 @@ def _stress_bound_columns(blocks: dict[str, schema.Block] | None) -> list[str]:
     return []
 
 
-def _parent_model_dependent_var(component: LegacyComponent) -> str | None:
-    if component.name in _MODEL_METADATA:
-        return _MODEL_METADATA[component.name]["dependent_variable"]
-    parents = (
-        [component.parent] if isinstance(component.parent, str) else list(component.parent or [])
-    )
-    for parent in parents:
-        if parent in _MODEL_METADATA:
-            return _MODEL_METADATA[parent]["dependent_variable"]
-    return None
-
-
-def _resolve_memory_sources(
-    legacy_comp: LegacyComponent,
+def _resolve_memory_source(
+    cname: str,
     vname: str,
     legacy_source: str | list[str] | None,
     blocks: dict[str, schema.Block] | None,
     all_file_fields: set[str],
-) -> tuple[str | list[str] | None, str | list[str] | None]:
-    cname = legacy_comp.name
+) -> str | list[str] | None:
     if cname == "gwf-npf" and vname == "condsat":
-        return ["k", "k22", "k33"], ["k", "k22", "k33"]
+        return ["k", "k22", "k33"]
     if cname == "sln-ims" and vname == "ipc":
-        ipc_sources = [
+        return [
             "linear_acceleration",
             "preconditioner_levels",
             "preconditioner_drop_tolerance",
         ]
-        return ipc_sources, ipc_sources
 
-    if vname == "bound" and legacy_source is None:
-        cols = _stress_bound_columns(blocks)
-        return (cols, cols) if cols else (None, None)
+    if legacy_source is None:
+        if vname == "bound":
+            return _stress_bound_columns(blocks) or None
+        if vname == "nodelist":
+            return _LAYER_ARRAY_INDEX_FIELD.get(cname)
+        candidates: tuple[str, ...] = _APT_PERIOD_SOURCES.get(vname, ())
+        if vname in ("naux", "auxname_cst"):
+            candidates = ("auxiliary",)
+        elif vname == "maxbound":
+            candidates = ("maxbound",)
+        return next((c for c in candidates if c in all_file_fields), None)
 
-    if vname == "nodelist" and legacy_source is None:
-        if cname in _LAYER_ARRAY_INDEX_FIELD:
-            return "cellid", _LAYER_ARRAY_INDEX_FIELD[cname]
-        if cname in _GRID_ARRAY_STRESS_COMPONENTS:
-            return "cellid", None
-
-    if vname in ("naux", "auxname_cst") and legacy_source is None:
-        if "auxiliary" in all_file_fields:
-            return "auxiliary", "auxiliary"
-        return None, None
-
-    if vname == "maxbound" and legacy_source is None:
-        if "maxbound" in all_file_fields:
-            return "maxbound", "maxbound"
-        return None, None
-
-    if vname in _APT_PERIOD_SOURCES and legacy_source is None:
-        for candidate in _APT_PERIOD_SOURCES[vname]:
-            if candidate in all_file_fields:
-                return candidate, candidate
-
-    if vname in ("x", "xnewpak") and legacy_source is None:
-        dep_var = _parent_model_dependent_var(legacy_comp)
-        return dep_var, None
-
-    if isinstance(legacy_source, str):
-        file_source: str | None = legacy_source if legacy_source in all_file_fields else None
-        if file_source is None:
-            return None, None
-        bname, top_name = _locate_field(blocks, file_source)
-        if bname == "options" and top_name is not None:
-            opt = _legacy_option(cname, top_name)
-            if opt in ("directive", "layout"):
-                return None, file_source
-            return file_source, file_source
-        if file_source in _FILE_ONLY_FIELDS or file_source.endswith("_filename"):
-            return None, file_source
-        return file_source, file_source
-
-    return None, None
+    if isinstance(legacy_source, str) and legacy_source in all_file_fields:
+        return legacy_source
+    return None
 
 
 def _is_settable(
@@ -469,7 +418,7 @@ def _is_settable(
     dtype: str,
     readonly: bool,
     set_in: Any,
-    file_source: str | list[str] | None,
+    source: str | list[str] | None,
     blocks: dict[str, schema.Block] | None,
 ) -> bool:
     if readonly or set_in is None or vname in _STAGING_VARS:
@@ -477,8 +426,8 @@ def _is_settable(
 
     bname: str | None = None
     top_name: str | None = None
-    if isinstance(file_source, str):
-        bname, top_name = _locate_field(blocks, file_source)
+    if isinstance(source, str):
+        bname, top_name = _locate_field(blocks, source)
         if bname == "options" and top_name is not None:
             opt = _legacy_option(cname, top_name)
             if opt in ("directive", "layout"):
@@ -519,8 +468,8 @@ def _convert_memory(
 
     variables: dict[str, mem.MemoryVariable] = {}
     for vname, mv in legacy_comp.memory.items():
-        logical_source, file_source = _resolve_memory_sources(
-            legacy_comp,
+        source = _resolve_memory_source(
+            legacy_comp.name,
             vname,
             mv.source,
             blocks,
@@ -533,15 +482,14 @@ def _convert_memory(
             mv.dtype,
             mv.readonly,
             mv.set_in,
-            file_source,
+            source,
             blocks,
         )
         flags = _ENCODING_FLAGS.get((legacy_comp.name, vname))
         var_kwargs: dict[str, Any] = {
             "set_in": mv.set_in,
             "settable": settable,
-            "logical_source": logical_source,
-            "file_source": file_source,
+            "source": source,
             "encoding_flags": list(flags) if flags else None,
             "description": mv.description,
             "budget": mv.budget,
