@@ -72,61 +72,46 @@ def test_stress_bound_and_nodelist_alignment(full_spec: Spec) -> None:
         mem = full_spec.components[cname].memory
         assert mem is not None
         bound = mem["bound"]
-        assert bound.logical_source == cols
-        assert bound.file_source == cols
+        assert bound.source == cols
         assert bound.settable is True
 
     rcha_mem = full_spec.components["gwf-rcha"].memory
     evta_mem = full_spec.components["gwf-evta"].memory
     assert rcha_mem is not None and evta_mem is not None
-    assert rcha_mem["nodelist"].logical_source == "cellid"
-    assert rcha_mem["nodelist"].file_source == "irch"
-    assert evta_mem["nodelist"].logical_source == "cellid"
-    assert evta_mem["nodelist"].file_source == "ievt"
+    assert rcha_mem["nodelist"].source == "irch"
+    assert evta_mem["nodelist"].source == "ievt"
 
     for grid_pkg in ("gwf-chdg", "gwf-drng", "gwf-ghbg", "gwf-rivg", "gwf-welg"):
         mem = full_spec.components[grid_pkg].memory
         assert mem is not None
         nl = mem["nodelist"]
-        assert nl.logical_source == "cellid"
-        assert nl.file_source is None
+        assert nl.source is None
         assert nl.settable is True
 
     for cname in ("gwf-chd", "gwf-rcha", "gwf-welg", "exg-gwfgwf"):
         mem = full_spec.components[cname].memory
         assert mem is not None
-        assert mem["naux"].logical_source == "auxiliary"
-        assert mem["naux"].file_source == "auxiliary"
-        assert mem["auxname_cst"].logical_source == "auxiliary"
-        assert mem["auxname_cst"].file_source == "auxiliary"
+        assert mem["naux"].source == "auxiliary"
+        assert mem["auxname_cst"].source == "auxiliary"
 
 
-def test_apt_model_and_derived_alignments(full_spec: Spec) -> None:
+def test_apt_and_derived_sources(full_spec: Spec) -> None:
     def var(cname: str, vname: str):
         mem = full_spec.components[cname].memory
         assert mem is not None
         return mem[vname]
 
-    assert var("gwf-nam", "x").logical_source == "head"
-    assert var("gwt-nam", "x").logical_source == "concentration"
-    assert var("gwe-nam", "x").logical_source == "temperature"
-    assert var("chf-nam", "x").logical_source == "stage"
-    assert var("olf-nam", "x").logical_source == "stage"
+    assert var("gwt-lkt", "concrain").source == "rainfall"
+    assert var("gwt-lkt", "conciflw").source == "ext-inflow"
 
-    assert var("gwt-lkt", "xnewpak").logical_source == "concentration"
-    assert var("gwt-lkt", "concrain").logical_source == "rainfall"
-    assert var("gwt-lkt", "conciflw").logical_source == "ext-inflow"
-
-    assert var("gwe-sfe", "xnewpak").logical_source == "temperature"
-    assert var("gwe-sfe", "temprain").logical_source == "rainfall"
-    assert var("gwe-sfe", "tempiflw").logical_source == "inflow"
+    assert var("gwe-sfe", "temprain").source == "rainfall"
+    assert var("gwe-sfe", "tempiflw").source == "inflow"
 
     condsat = var("gwf-npf", "condsat")
-    assert condsat.logical_source == ["k", "k22", "k33"]
-    assert condsat.file_source == ["k", "k22", "k33"]
+    assert condsat.source == ["k", "k22", "k33"]
 
     ipc = var("sln-ims", "ipc")
-    assert ipc.logical_source == [
+    assert ipc.source == [
         "linear_acceleration",
         "preconditioner_levels",
         "preconditioner_drop_tolerance",
@@ -158,9 +143,9 @@ def test_settable_distinction(full_spec: Spec) -> None:
     npf_vars = full_spec.components["gwf-npf"].memory
     assert npf_vars is not None
     assert npf_vars["ipakcb"].settable is False
-    assert npf_vars["ipakcb"].logical_source is None
+    assert npf_vars["ipakcb"].source == "save_flows"
     assert npf_vars["ik22overk"].settable is False
-    assert npf_vars["ik22overk"].logical_source is None
+    assert npf_vars["ik22overk"].source == "k22overk"
     assert npf_vars["k11"].settable is True
     assert npf_vars["k22"].settable is True
 
@@ -223,7 +208,7 @@ def test_runtime_dim_scope_visibility(full_spec: Spec) -> None:
 
 def test_memory_schema_rejects_invalid_constructs() -> None:
     with pytest.raises(ValidationError):
-        MemoryScalar(type="integer", source="save_flows")  # type: ignore[call-arg]
+        MemoryScalar(type="integer", source="")
     with pytest.raises(ValidationError):
         MemoryScalar(type="integer", readonly=True)  # type: ignore[call-arg]
 
@@ -254,15 +239,10 @@ def test_validator_catches_memory_violations(full_spec: Spec) -> None:
                     shape=["no_such_dim"],
                     set_in="ar",
                 ),
-                "bad_file_src": MemoryScalar(
+                "bad_source": MemoryScalar(
                     type="integer",
                     set_in="ar",
-                    file_source="nonexistent_field",
-                ),
-                "bad_logical_src": MemoryScalar(
-                    type="integer",
-                    set_in="ar",
-                    logical_source="nonexistent_logical",
+                    source="nonexistent_field",
                 ),
                 "bad_flag_label": MemoryArray(
                     dtype="double",
@@ -280,7 +260,7 @@ def test_validator_catches_memory_violations(full_spec: Spec) -> None:
                     type="integer",
                     set_in="ar",
                     settable=True,
-                    file_source="save_flows",
+                    source="save_flows",
                 ),
             }
         }
@@ -290,8 +270,7 @@ def test_validator_catches_memory_violations(full_spec: Spec) -> None:
     issues = validate(bad_spec)
     checks = {(i.check, i.subject) for i in issues}
     assert ("memory_shape", "gwf-sto.bad_shape") in checks
-    assert ("memory_file_source", "gwf-sto.bad_file_src") in checks
-    assert ("memory_logical_source", "gwf-sto.bad_logical_src") in checks
+    assert ("memory_source", "gwf-sto.bad_source") in checks
     assert ("memory_encoding_flag", "gwf-sto.bad_flag_label") in checks
     assert ("memory_encoding_flag", "gwf-sto.bad_flag_owner") in checks
     assert ("memory_directive_not_settable", "gwf-sto.bad_settable_directive") in checks

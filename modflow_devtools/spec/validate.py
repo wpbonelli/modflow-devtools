@@ -53,27 +53,6 @@ def _as_list(value: str | list[str] | None) -> list[str]:
     return [value] if isinstance(value, str) else list(value)
 
 
-def _valid_logical_sources(cname: str, spec: Spec) -> set[str]:
-    comp = spec.components[cname]
-    valid = set(comp.get_fields(recurse=True).keys())
-
-    # Fields from sibling variants sharing the same base component (e.g., cellid on RCH for RCHA).
-    for sibling in spec.variant_family(cname):
-        scomp = spec.components.get(sibling)
-        if scomp is not None:
-            valid.update(scomp.get_fields(recurse=True).keys())
-
-    # Dependent variable of this model or its owning model (e.g., head, concentration).
-    models = spec.models
-    if cname in models and models[cname].dependent_variable is not None:
-        valid.add(models[cname].dependent_variable)  # type: ignore[arg-type]
-    parents = [comp.parent] if isinstance(comp.parent, str) else list(comp.parent or [])
-    for parent in parents:
-        if parent in models and models[parent].dependent_variable is not None:
-            valid.add(models[parent].dependent_variable)  # type: ignore[arg-type]
-    return valid
-
-
 def _validate_models(spec: Spec) -> list[ValidationIssue]:
     issues: list[ValidationIssue] = []
     for mname, mspec in sorted(spec.models.items()):
@@ -223,7 +202,6 @@ def _validate_memory(spec: Spec) -> list[ValidationIssue]:
         all_file_fields = set(comp.get_fields(recurse=True).keys())
         opt_block = (comp.blocks or {}).get("options")
         comp_opt_names = set(opt_block.fields) if opt_block is not None else set()
-        valid_logical = _valid_logical_sources(cname, spec)
 
         for vname, var in sorted(comp.memory.items()):
             subject = f"{cname}.{vname}"
@@ -243,34 +221,18 @@ def _validate_memory(spec: Spec) -> list[ValidationIssue]:
                             )
                         )
 
-            # 2. file_source entries must resolve in the component's input-file fields.
-            for fref in _as_list(var.file_source):
+            # 2. source entries must resolve in the component's input-file fields.
+            for fref in _as_list(var.source):
                 if fref not in all_file_fields:
                     issues.append(
                         ValidationIssue(
-                            check="memory_file_source",
+                            check="memory_source",
                             subject=subject,
-                            message=(
-                                f"file_source {fref!r} does not name an input field on {cname!r}"
-                            ),
+                            message=(f"source {fref!r} does not name an input field on {cname!r}"),
                         )
                     )
 
-            # 3. logical_source entries must resolve against component / variant / model state.
-            for lref in _as_list(var.logical_source):
-                if lref not in valid_logical:
-                    issues.append(
-                        ValidationIssue(
-                            check="memory_logical_source",
-                            subject=subject,
-                            message=(
-                                f"logical_source {lref!r} does not resolve on {cname!r}, "
-                                "its variant family, or its model's dependent variable"
-                            ),
-                        )
-                    )
-
-            # 4. encoding_flags must name layout/mixed options on the component.
+            # 3. encoding_flags must name layout/mixed options on the component.
             for flag in var.encoding_flags or []:
                 opt = spec.option(cname, flag)
                 if opt is not None and opt not in ("layout", "mixed"):
@@ -296,9 +258,9 @@ def _validate_memory(spec: Spec) -> list[ValidationIssue]:
                         )
                     )
 
-            # 5. Variables backed solely by directive or layout options must not be settable.
-            if var.settable and isinstance(var.file_source, str):
-                top_opt = _locate_option_name(comp, var.file_source)
+            # 4. Variables backed solely by directive or layout options must not be settable.
+            if var.settable and isinstance(var.source, str):
+                top_opt = _locate_option_name(comp, var.source)
                 if top_opt is not None:
                     opt = spec.option(cname, top_opt)
                     if opt in ("directive", "layout"):

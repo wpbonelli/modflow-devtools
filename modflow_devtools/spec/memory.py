@@ -52,15 +52,14 @@ class MemoryVariableBase(BaseModel):
 
     set_in: Hook | list[Hook] | None = None
     settable: bool = False
-    logical_source: str | list[str] | None = None
-    file_source: str | list[str] | None = None
+    source: str | list[str] | None = None
     encoding_flags: list[str] | None = None
     description: str | None = None
     budget: str | None = None
     output: bool | None = None
     obs_type: str | None = None
 
-    @field_validator("logical_source", "file_source")
+    @field_validator("source")
     @classmethod
     def _check_source_nonempty(cls, v: str | list[str] | None) -> str | list[str] | None:
         if v is None:

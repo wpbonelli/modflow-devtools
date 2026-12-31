@@ -124,8 +124,7 @@ dtype = "integer"
 shape = ["nbound"]
 set_in = "rp"
 settable = true
-logical_source = "cellid"
-file_source = "cellid"
+source = "cellid"
 ```
 
 It describes input files with this layout. Square brackets mark optional input, angle brackets mark values, and `@` marks a value that may be a time series name:
@@ -942,8 +941,7 @@ Each entry in `[memory]` is a scalar or an array.
 | `shape` | list of strings | `[]` | Arrays only. Names of dimensions or runtime dimensions. |
 | `set_in` | string or list | `null` | Hook or hooks where MODFLOW 6 overwrites the variable. |
 | `settable` | bool | `false` | Whether the variable is a physical or numerical parameter that is safe to modify via BMI/API. Must be `false` for variables set in `"fc"` or `"cq"`, or read from a `layout` or `directive` option. |
-| `logical_source` | string or list | `null` | The logical attribute, or list of columns, that the variable represents. |
-| `file_source` | string or list | `null` | The input field or fields the variable is loaded from, if loaded directly from input. |
+| `source` | string or list | `null` | The input field or fields the variable is loaded from. |
 | `encoding_flags` | list of strings | `null` | `layout` or `mixed` options that change the units or interpretation of the stored values. |
 | `description` | string | `null` | API usage notes. |
 | `output` | bool | `null` | Registers the variable in BMI `get_output_var_names()`. |
@@ -960,8 +958,7 @@ dtype = "double"
 shape = ["nodes"]
 set_in = "ar"
 settable = true
-logical_source = "k22"
-file_source = "k22"
+source = "k22"
 encoding_flags = ["k22overk"]
 ```
 

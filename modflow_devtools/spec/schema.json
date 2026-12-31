@@ -1491,7 +1491,7 @@
           "title": "Settable",
           "type": "boolean"
         },
-        "logical_source": {
+        "source": {
           "anyOf": [
             {
               "type": "string"
@@ -1507,25 +1507,7 @@
             }
           ],
           "default": null,
-          "title": "Logical Source"
-        },
-        "file_source": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "items": {
-                "type": "string"
-              },
-              "type": "array"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "File Source"
+          "title": "Source"
         },
         "encoding_flags": {
           "anyOf": [
@@ -1664,7 +1646,7 @@
           "title": "Settable",
           "type": "boolean"
         },
-        "logical_source": {
+        "source": {
           "anyOf": [
             {
               "type": "string"
@@ -1680,25 +1662,7 @@
             }
           ],
           "default": null,
-          "title": "Logical Source"
-        },
-        "file_source": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "items": {
-                "type": "string"
-              },
-              "type": "array"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "File Source"
+          "title": "Source"
         },
         "encoding_flags": {
           "anyOf": [
